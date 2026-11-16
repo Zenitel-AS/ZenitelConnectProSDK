@@ -46,6 +46,18 @@ namespace ConnectPro.Models
         #region Fields
 
         private bool _isPlaying;
+        private int _id;
+        private string _description;
+        private string _dirno;
+        private int _dirnoId;
+        private string _displayName;
+        private int? _duration;
+        private string _featureType;
+        private string _fileName;
+        private string _filePath;
+        private int _fileSize;
+        private int _messageId;
+        private int _repetitions;
 
         #endregion
 
@@ -56,73 +68,121 @@ namespace ConnectPro.Models
         /// </summary>
         [Key]
         [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
-        public int Id { get; set; }
+        public int Id
+        {
+            get => _id;
+            set => SetField(ref _id, value, nameof(Id));
+        }
 
         /// <summary>
         /// Gets or sets the description of the audio message.
         /// </summary>
         [JsonProperty("description")]
-        public string Description { get; set; }
+        public string Description
+        {
+            get => _description;
+            set => SetField(ref _description, value, nameof(Description));
+        }
 
         /// <summary>
         /// Gets or sets the directory number associated with the audio message.
         /// </summary>
         [JsonProperty("dirno")]
-        public string Dirno { get; set; }
+        public string Dirno
+        {
+            get => _dirno;
+            set => SetField(ref _dirno, value, nameof(Dirno));
+        }
 
         /// <summary>
         /// Gets or sets the directory number identifier.
         /// </summary>
         [JsonProperty("dirno_id", NullValueHandling = NullValueHandling.Ignore)]
-        public int DirnoId { get; set; }
+        public int DirnoId
+        {
+            get => _dirnoId;
+            set => SetField(ref _dirnoId, value, nameof(DirnoId));
+        }
 
         /// <summary>
         /// Gets or sets the display name of the audio message.
         /// </summary>
         [JsonProperty("displayname")]
-        public string DisplayName { get; set; }
+        public string DisplayName
+        {
+            get => _displayName;
+            set => SetField(ref _displayName, value, nameof(DisplayName));
+        }
 
         /// <summary>
         /// Gets or sets the duration of the audio message in seconds.
         /// </summary>
         [JsonProperty("duration")]
-        public int? Duration { get; set; }
+        public int? Duration
+        {
+            get => _duration;
+            set => SetField(ref _duration, value, nameof(Duration));
+        }
 
         /// <summary>
         /// Gets or sets the feature type of the audio message.
         /// </summary>
         [JsonProperty("feature_type")]
-        public string FeatureType { get; set; }
+        public string FeatureType
+        {
+            get => _featureType;
+            set => SetField(ref _featureType, value, nameof(FeatureType));
+        }
 
         /// <summary>
         /// Gets or sets the filename of the audio message.
         /// </summary>
         [JsonProperty("filename")]
-        public string FileName { get; set; }
+        public string FileName
+        {
+            get => _fileName;
+            set => SetField(ref _fileName, value, nameof(FileName));
+        }
 
         /// <summary>
         /// Gets or sets the file path where the audio message is stored.
         /// </summary>
         [JsonProperty("filepath")]
-        public string FilePath { get; set; }
+        public string FilePath
+        {
+            get => _filePath;
+            set => SetField(ref _filePath, value, nameof(FilePath));
+        }
 
         /// <summary>
         /// Gets or sets the file size of the audio message in bytes.
         /// </summary>
         [JsonProperty("filesize", NullValueHandling = NullValueHandling.Ignore)]
-        public int FileSize { get; set; }
+        public int FileSize
+        {
+            get => _fileSize;
+            set => SetField(ref _fileSize, value, nameof(FileSize));
+        }
 
         /// <summary>
         /// Gets or sets the unique message identifier.
         /// </summary>
         [JsonProperty("message_id", NullValueHandling = NullValueHandling.Ignore)]
-        public int MessageId { get; set; }
+        public int MessageId
+        {
+            get => _messageId;
+            set => SetField(ref _messageId, value, nameof(MessageId));
+        }
 
         /// <summary>
         /// Gets or sets the number of repetitions for the audio message.
         /// </summary>
         [JsonProperty("repetitions", NullValueHandling = NullValueHandling.Ignore)]
-        public int Repetitions { get; set; }
+        public int Repetitions
+        {
+            get => _repetitions;
+            set => SetField(ref _repetitions, value, nameof(Repetitions));
+        }
 
         /// <summary>
         /// Gets or sets a value indicating whether the audio message is currently playing.
@@ -157,6 +217,18 @@ namespace ConnectPro.Models
         protected virtual void OnPropertyChanged(string propertyName)
         {
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        }
+
+        /// <summary>
+        /// Sets a backing field and raises <see cref="PropertyChanged"/> only when the value actually changes.
+        /// </summary>
+        private void SetField<T>(ref T field, T value, string propertyName)
+        {
+            if (EqualityComparer<T>.Default.Equals(field, value))
+                return;
+
+            field = value;
+            OnPropertyChanged(propertyName);
         }
 
         #endregion

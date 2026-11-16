@@ -361,36 +361,7 @@ namespace ConnectPro.Handlers
                     return Task.CompletedTask;
 
                 var latestMessages = GetAudioMessages().AudioMessages?.ToList() ?? new List<AudioMessage>();
-                List<AudioMessage> addedMessages;
-                List<AudioMessage> removedMessages;
-                bool listChanged;
-
-                lock (_lockObj)
-                {
-                    var existingMessages = _collections.AudioMessages ?? new List<AudioMessage>();
-
-                    CollectionReconciler.DiffByKey(
-                        existingMessages,
-                        latestMessages,
-                        GetAudioMessageKey,
-                        StringComparer.OrdinalIgnoreCase,
-                        out addedMessages,
-                        out removedMessages);
-
-                    listChanged = addedMessages.Count > 0 || removedMessages.Count > 0;
-
-                    if (listChanged)
-                        _collections.AudioMessages = latestMessages;
-                }
-
-                foreach (var addedMessage in addedMessages)
-                    _events.OnAudioMessageAdded?.Invoke(this, addedMessage);
-
-                foreach (var removedMessage in removedMessages)
-                    _events.OnAudioMessageRemoved?.Invoke(this, removedMessage);
-
-                if (listChanged)
-                    _events.OnAudioMessagesChange?.Invoke(this, false);
+                ReconcileAudioMessages(latestMessages);
             }
             catch (Exception exe)
             {
@@ -403,6 +374,129 @@ namespace ConnectPro.Handlers
             }
 
             return Task.CompletedTask;
+        }
+
+        /// <summary>
+        /// Reconciles the cached audio message list with a fresh snapshot from the server and raises
+        /// the add / remove / update events. Existing instances are kept (and updated in place when
+        /// their configuration changed) so consumer references and <see cref="AudioMessage.IsPlaying"/> survive.
+        /// </summary>
+        /// <param name="latestMessages">The latest audio messages reported by the server.</param>
+        private void ReconcileAudioMessages(List<AudioMessage> latestMessages)
+        {
+            var addedMessages = new List<AudioMessage>();
+            var removedMessages = new List<AudioMessage>();
+            var updatedMessages = new List<KeyValuePair<AudioMessage, AudioMessage>>(); // existing -> latest
+
+            lock (_lockObj)
+            {
+                var existingMessages = _collections.AudioMessages ?? new List<AudioMessage>();
+
+                // First occurrence of a key wins, matching CollectionReconciler.DiffByKey.
+                var existingByKey = new Dictionary<string, AudioMessage>(StringComparer.OrdinalIgnoreCase);
+                foreach (var existing in existingMessages)
+                {
+                    if (existing == null)
+                        continue;
+
+                    var key = GetAudioMessageKey(existing);
+                    if (!existingByKey.ContainsKey(key))
+                        existingByKey.Add(key, existing);
+                }
+
+                var mergedMessages = new List<AudioMessage>(latestMessages.Count);
+                var latestSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+                foreach (var latest in latestMessages)
+                {
+                    if (latest == null)
+                        continue;
+
+                    var key = GetAudioMessageKey(latest);
+                    if (!latestSeen.Add(key))
+                        continue;
+
+                    AudioMessage existing;
+                    if (existingByKey.TryGetValue(key, out existing))
+                    {
+                        if (HasAudioMessageChanged(existing, latest))
+                            updatedMessages.Add(new KeyValuePair<AudioMessage, AudioMessage>(existing, latest));
+
+                        mergedMessages.Add(existing);
+                        existingByKey.Remove(key);
+                    }
+                    else
+                    {
+                        mergedMessages.Add(latest);
+                        addedMessages.Add(latest);
+                    }
+                }
+
+                removedMessages.AddRange(existingByKey.Values);
+
+                // Swap the list only when membership changed; updates are applied to the existing instances.
+                if (addedMessages.Count > 0 || removedMessages.Count > 0)
+                    _collections.AudioMessages = mergedMessages;
+            }
+
+            foreach (var addedMessage in addedMessages)
+                _events.OnAudioMessageAdded?.Invoke(this, addedMessage);
+
+            foreach (var removedMessage in removedMessages)
+                _events.OnAudioMessageRemoved?.Invoke(this, removedMessage);
+
+            // Applied outside _lockObj: the setters raise PropertyChanged, which runs consumer code.
+            // Concurrent reconciles are already excluded by _audioMessagesRetrievalGate.
+            foreach (var pair in updatedMessages)
+            {
+                CopyAudioMessageConfig(pair.Value, pair.Key);
+                _events.OnAudioMessageUpdated?.Invoke(this, pair.Key);
+            }
+
+            if (addedMessages.Count > 0 || removedMessages.Count > 0 || updatedMessages.Count > 0)
+                _events.OnAudioMessagesChange?.Invoke(this, false);
+        }
+
+        /// <summary>
+        /// Returns <c>true</c> when any server-provided configuration field differs.
+        /// <see cref="AudioMessage.IsPlaying"/> (local runtime state) and <see cref="AudioMessage.Id"/>
+        /// (local persistence key, never sent by Zenitel Connect) are intentionally not compared.
+        /// </summary>
+        private static bool HasAudioMessageChanged(AudioMessage existing, AudioMessage latest)
+        {
+            if (existing == null || latest == null)
+                return true;
+
+            return !string.Equals(existing.Description, latest.Description, StringComparison.Ordinal)
+                || !string.Equals(existing.Dirno, latest.Dirno, StringComparison.Ordinal)
+                || existing.DirnoId != latest.DirnoId
+                || !string.Equals(existing.DisplayName, latest.DisplayName, StringComparison.Ordinal)
+                || existing.Duration != latest.Duration
+                || !string.Equals(existing.FeatureType, latest.FeatureType, StringComparison.Ordinal)
+                || !string.Equals(existing.FileName, latest.FileName, StringComparison.Ordinal)
+                || !string.Equals(existing.FilePath, latest.FilePath, StringComparison.Ordinal)
+                || existing.FileSize != latest.FileSize
+                || existing.MessageId != latest.MessageId
+                || existing.Repetitions != latest.Repetitions;
+        }
+
+        /// <summary>
+        /// Copies the server-provided configuration fields from <paramref name="source"/> onto
+        /// <paramref name="target"/>, leaving <see cref="AudioMessage.IsPlaying"/> and <see cref="AudioMessage.Id"/> untouched.
+        /// </summary>
+        private static void CopyAudioMessageConfig(AudioMessage source, AudioMessage target)
+        {
+            target.Description = source.Description;
+            target.Dirno = source.Dirno;
+            target.DirnoId = source.DirnoId;
+            target.DisplayName = source.DisplayName;
+            target.Duration = source.Duration;
+            target.FeatureType = source.FeatureType;
+            target.FileName = source.FileName;
+            target.FilePath = source.FilePath;
+            target.FileSize = source.FileSize;
+            target.MessageId = source.MessageId;
+            target.Repetitions = source.Repetitions;
         }
 
         private static string GetAudioMessageKey(AudioMessage audioMessage)

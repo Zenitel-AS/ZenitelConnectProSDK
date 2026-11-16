@@ -1,991 +1,897 @@
-﻿### Zenitel Connect Pro SDK
+﻿# Zenitel Connect Pro SDK – Reference
+
+This is the reference for the public types of the SDK: components, events, collections, models and handlers. For a step-by-step guide (quick start, connection lifecycle, configuration, calls, GPIO, call forwarding, release notes), see the [package README](../README.md).
 
 ---
 
-### Table of Contents
-1. [Description](#description)
-2. [Getting Started](#getting-started)
-3. [Core Components](#core-components)
-4. [Usage Instructions](#usage-instructions)
+## Table of Contents
+1. [Description](#1-description)
+2. [Core Components](#2-core-components)
+3. [Getting Started](#3-getting-started)
+4. [Usage](#4-usage)
     - [Event Handlers](#event-handlers)
     - [Collections](#collections)
     - [Models](#models)
     - [Handlers](#handlers)
-5. [Authors and Acknowledgment](#authors-and-acknowledgment)
-6. [License](#license)
+5. [Authors and Acknowledgment](#5-authors-and-acknowledgment)
+6. [License](#6-license)
 
 ---
 
-### 1. Description
-The **Zenitel Connect Pro SDK** is a comprehensive toolset for integrating Zenitel's communication systems, including intercoms, public address systems, and critical communication solutions, into .NET-based applications. It supports both legacy systems and modern frameworks, offering flexibility, extensibility, and powerful integration capabilities.
+## 1. Description
+The **Zenitel Connect Pro SDK** integrates Zenitel Connect Pro (intercom, public address and critical communication) into .NET applications. It connects to the Zenitel Connect Platform over WAMP and REST, keeps live collections of devices, calls, queues, groups and audio messages, and reports changes through events.
 
 ---
 
-### 2. Core Components
+## 2. Core Components
 
-The **Zenitel Connect Pro SDK** is a comprehensive library built for **.NET Framework 4.8** and **netstandard 2.1**, ensuring compatibility with legacy and modern systems. It is designed as an **SDK-style library** to support robust integration with third-party applications.
+The SDK is a single assembly, `Zenitel.ConnectPro.SDK.dll`, built for **.NET Framework 4.8** and **.NET Standard 2.1**. It is made of three parts.
 
----
+### SharedComponents
 
-#### **SharedComponents**
+The shared code that most of the public API lives in.
 
-The **SharedComponents** library is the foundation of the SDK, offering a rich set of tools, utilities, functionalities, and models that are used across all projects. This shared codebase simplifies development by providing reusable components and a consistent structure, making integration and maintenance efficient.
+| Area | Contents |
+|---|---|
+| **Collections** | `Collections`: live lists of devices, calls, queues, groups, audio messages, directory numbers and call forwarding rules. |
+| **Events** | `Events`: every SDK event, as `EventHandler` / `EventHandler<T>` properties. |
+| **Enums** | `DeviceState`, `CallState`, `CallType`, `Reason`, `LegRole`, `GpioState`, `GpioDirection`. |
+| **Interfaces** | `ICamera`: a camera associated with devices. |
+| **Models** | Devices, calls, call legs, groups, audio messages, call logs, GPIO, door events and audio analytics (see [Models](#models)). |
+| **Handlers** | The handlers exposed on `Core` (see [Handlers](#handlers)). |
+| **Debug** | `Log` records call logs and door events. `SystemMonitor` handles reported exceptions and WAMP client log messages. |
+| **Tools** | `AssemblyChecker` (lists the assemblies in a folder), `Cryptography` (AES encryption and decryption), `ErrorLogger` (thread-safe error log file with rotation), `IconManager` (maps device types to icons), `ObjectConverter` (converts WAMP elements to SDK models), `CollectionReconciler` (diffs two collections by key), `CallStateMapper`, `ProcessManager` (process shutdown helpers). |
 
-**Key Features**:
+### WampClient
 
-1. **Debug Utilities**:  
-   - Provide centralized logging and monitoring capabilities to ensure application behavior is tracked effectively. Utilities like `Debug.Log` and `SystemMonitor` assist in error tracking, system health monitoring, and performance logging.
+The WAMP communication layer, built on a fork of **WampSharp** that is compiled into the SDK. It handles the realtime subscriptions (calls, call legs, device registration, door events, extended status, GPIO, audio analytics) and the WAMP RPC calls the handlers use. It is exposed as `Core.Wamp` for advanced use. A REST client for the parts of the API that are only available over REST is exposed as `Core.Rest`.
 
-2. **Collections**:  
-   - Offer a robust framework for managing system entities, including devices, calls, groups, and directory numbers, ensuring seamless data organization and retrieval.
+### Integration features
 
-3. **Events**:  
-   - Enable a powerful event-driven programming model that handles notifications, state changes, and UI updates. This simplifies interactions between various SDK components.
-
-4. **Enums**:  
-   - Define constants and system states, ensuring consistency and reducing hard-coded values across the SDK.
-
-5. **Interfaces**:  
-   - Provide abstractions such as `ICamera` to ensure modularity and extensibility within the system.
-
-6. **Models**:  
-   - Represent the core entities of the system, including configurations, devices, calls, and audio events. These models offer a structured approach to data handling, allowing developers to interact with system objects efficiently. Each model is designed to reflect real-world entities with properties and behaviors essential for SDK operations.
-
-7. **Tools**:  
-   - Include various utilities that enhance system reliability and developer productivity:
-     - `AssemblyChecker`: Verifies compatibility between assemblies.
-     - `Cryptography`: Provides secure data handling with encryption tools.
-     - `ErrorLogger`: Offers centralized exception logging with detailed error metadata.
-     - `IconManager`: Handles application icons for consistent UI presentation.
-     - `ObjectConverter`: Simplifies serialization and data conversion.
-     - `ProcessManager`: Manages system-level processes and optimizes resource usage.
+| Feature | Handler | What it does |
+|---|---|---|
+| Device management | `DeviceHandler` | Device retrieval, key press simulation, tone test |
+| Call management | `CallHandler` | Make, answer and end calls; queues |
+| Broadcasting | `BroadcastingHandler` | Groups and audio messages; play and stop audio messages |
+| Access control | `AccessControlHandler` | Door opening |
+| Call forwarding | `CallForwardingHandler` | Read, add, update and delete call forwarding rules |
+| Audio analytics | `AudioEventHandler` | Audio event detection, data and heartbeat events |
+| GPIO | `Device.Gpio` (`DeviceGpio`) | Read GPI/GPO state, receive changes, control outputs |
+| Connection | `ConnectionHandler` | Connect, reconnect, connection state |
 
 ---
 
-#### **WampClient**
+## 3. Getting Started
 
-The **WampClient** is a critical communication layer built using the **WampSharp** library. It is fully integrated into the SDK to enable real-time messaging and communication between system components.
+### Requirements
+- **.NET Framework 4.8**, or any runtime that supports **.NET Standard 2.1** (.NET Core 3.0 or later, .NET 5 or later).
+- A Zenitel Connect Platform reachable over WAMP (port `8086` encrypted, `8087` unencrypted) with a user that can access the API.
 
-**Key Features**:
+All dependencies, including WampSharp, are either compiled into the SDK or installed automatically from NuGet.
 
-- **Forked and Optimized for Zenitel Connect Pro SDK**:
-  - Custom modifications to suit the SDK's requirements.
-  - Provides enhanced stability and performance for WAMP-based communication.
+### Installation
 
-- **Target Frameworks**:
-  - Designed for both **.NET Framework 4.8** and **netstandard 2.1**, ensuring seamless integration with diverse applications.
-
-- **SharedComponents Integration**:
-  - Works seamlessly with the shared library to handle:
-    - Device communication.
-    - Call events and synchronization.
-    - Audio analytics and event processing.
-    - Broadcasting and access control.
-
----
-
-#### **Integration Modules**
-
-The **Integration Modules** are backend libraries. These modules implement the shared code and WampClient to provide the following features:
-
-1. **Access Control**:
-   - Securely manage access to restricted areas, including unlocking doors and validating permissions.
-
-2. **Audio Analytics**:
-   - Integrates with third-party audio detection systems to process audio events like gunshots or glass breaking.
-
-3. **Device Management**:
-   - Handles device registration, state updates, and interactions.
-
-4. **Call Management**:
-   - Manages active and queued calls, including prioritization and operator interactions.
-
-5. **Broadcasting**:
-   - Enables broadcasting of audio messages and announcements to groups or devices.
-
-6. **GPIO Management**:
-   - Monitor GPI (input) and GPO (output) states on devices in real time.
-   - Control GPO outputs (e.g., activate/deactivate relays) via the `Device.Gpio` model.
-   - Receive real-time GPIO state change events through `DeviceGpio.Changed` or `CoreHandler.Core.Events.OnGpioEvent`.
-
----
-
-### **Key Notes**
-
-- **SDK Architecture**:
-  The entire project is structured as an SDK-style library, making it flexible and extensible for third-party integrations.
-
-- **Target Frameworks**:
-  All components of the SDK, including **SharedComponents**, **WampClient**, and **Integration Modules**, are developed for:
-  - **.NET Framework 4.8**: For compatibility with enterprise and legacy systems.
-  - **netstandard 2.1**: For cross-platform support and modern .NET applications.
-
-- **Comprehensive Shared Code**:
-  The shared library (`SharedComponents`) includes:
-  - Core utilities (e.g., debugging, logging, cryptography).
-  - Interfaces for modular development.
-  - Tools for process management, data conversion, and more.
-
----
-
-Here is the **updated "Getting Started"** section with the recommended improvements:
-
----
-
-### **3. Getting Started**
-
-#### **System Requirements**
-Before setting up the **Zenitel Connect Pro SDK**, ensure that your development environment meets the following requirements:
-
-- **Operating System**: Windows 10/11 (64-bit)
-- **.NET Framework**: 4.8 or higher
-- **.NET Standard**: 2.1 compatibility for cross-platform support
-- **Development Tools**: Visual Studio 2019 or later (recommended)
-
-> 🛠 **Note:** The SDK includes all required dependencies, including **WampSharp**, so no additional package installations are necessary.
-
----
-
-#### **Installation Instructions**
-You can install the **Zenitel Connect Pro SDK** using one of the following methods:
-
-##### **1. Install via NuGet (Recommended)**
-Run the following command in the **NuGet Package Manager Console**:
+**NuGet (recommended):**
+```bash
+dotnet add package Zenitel.ConnectPro.SDK
+```
+or, in the Package Manager Console:
 ```powershell
 Install-Package Zenitel.ConnectPro.SDK
 ```
 
-##### **2. Manual Installation**
-1. Clone the repository or download the package.
-2. Locate the compiled **Zenitel.ConnectPro.SDK.dll** files in the `bin` folder.
-3. Reference the **Zenitel.ConnectPro.SDK.dll** in your project.
+**From source:** see below, then reference `src/IntegrationModule/bin/<Configuration>/<TargetFramework>/Zenitel.ConnectPro.SDK.dll`.
 
----
-
-#### **Build Instructions**
-To build the SDK from source:
+### Build Instructions
 1. Clone the repository:
-   ```sh
-   git clone https://github.com/Zenitel/ConnectProSDK.git
-   cd ConnectProSDK
+   ```bash
+   git clone https://github.com/Zenitel-AS/ZenitelConnectProSDK.git
+   cd ZenitelConnectProSDK
    ```
-2. Open the solution file (`Zenitel.ConnectPro.sln`) in **Visual Studio**.
-3. Ensure the **target framework** is set to **.NET Framework 4.8** or **.NET Standard 2.1**.
-4. Build the solution (`Ctrl + Shift + B`).
+2. Build the SDK project for both target frameworks:
+   ```bash
+   dotnet build src/IntegrationModule/IntegrationModule.csproj -c Release
+   ```
+   Or open `ZenitelConnectProSDK.sln` in Visual Studio and build `IntegrationModule`.
+3. To produce the NuGet package, use `src/IntegrationModule/PackCommand.ps1`.
 
----
+### Basic Configuration
 
-#### **Basic Configuration**
-Once installed, initialize and configure the **Zenitel Connect Pro SDK** as follows:
+Create one `Core` per Zenitel Connect connection, set its configuration **before** calling `Start()`, subscribe to events, then open the connection.
 
 ```csharp
-// Recommended: Use Core as a Singleton
-public static class CoreInstance
+using System;
+using ConnectPro;
+
+var core = new Core
 {
-    private static readonly Lazy<ConnectPro.Core> _coreInstance = new(() =>
+    Configuration = new ConnectPro.Configuration
     {
-        var core = new ConnectPro.Core();
-        core.Configuration.ServerAddr = "169.254.1.5";
-        core.Configuration.Port = "8087";
-        core.Configuration.UserName = "admin";
-        core.Configuration.Password = "password";
-        core.Start();
-        core.ConnectionHandler?.OpenConnection();
-        return core;
-    });
+        ServerAddr    = "192.168.1.5",
+        Port          = "8086",          // 8086 = encrypted (wss), 8087 = unencrypted
+        Realm         = "zenitel",
+        UserName      = "admin",
+        Password      = "password",
+        OperatorDirNo = "1001",          // the operator station used for calls and door opening
+        MachineName   = Environment.MachineName
+    }
+};
 
-    public static ConnectPro.Core Instance => _coreInstance.Value;
-}
+core.Events.OnConnectionChanged += (s, connected) => Console.WriteLine(connected ? "Connected" : "Disconnected");
+core.Events.OnExceptionThrown   += (s, ex) => Console.WriteLine($"SDK error: {ex.Message}");
 
-// Access the Core instance
-var core = CoreInstance.Instance;
+core.Start();                               // creates the handlers; does not connect
+core.ConnectionHandler.OpenConnection();    // connects to the server
+
+// ...
+
+core.Dispose();                             // disconnects and releases all handlers
 ```
 
-🔹 **Ensure the credentials are correct** before calling `core.Start()`.  
-🔹 **Replace default values** (`169.254.1.5`, `8087`, `admin`, `password`) with actual server credentials.  
+Replace the example address and credentials with your own. `ConnectPro.Configuration.GetDefaultConfiguration()` returns a configuration with `ServerAddr = "192.168.1.5"`, `Port = "8086"`, `Realm = "zenitel"` and empty credentials.
+
+> **Note:** `ConnectPro.Configuration` derives from `ConnectPro.Models.Configuration`. If you import both namespaces, write `ConnectPro.Configuration` explicitly.
+
+### Important Note on Core Usage
+- Use **one `Core` instance per Zenitel Connect connection** and keep it for the lifetime of the connection. Creating several instances for the same connection leads to duplicate events and connection problems.
+- `Core` is a normal class, not a static singleton. If your application needs global access, keep the instance in your own singleton or dependency injection container.
+- Events are raised on background threads. Marshal to the UI thread before touching UI objects.
 
 ---
 
-### **⚠️ Important Note on Core Usage**
-- It is **strongly recommended** to use the **Core as a singleton** to maintain a **consistent state** throughout the application.
-- **One core instance should be used per Zenitel Connect Pro connection.**
-- Avoid creating multiple instances, as this can lead to **unexpected behavior and connection issues**.
+## 4. Usage
 
----
+The examples below use a `core` variable holding your `Core` instance.
 
-### **3. Usage Instructions**  
+### 1. The Core Object
 
-Before diving into the SDK usage, it's essential to understand the **Core object**, which serves as the **central static entry point** for accessing all major functionalities.
+`Core` is the single entry point. After `Start()` it exposes:
 
----
+| Member | Purpose |
+|---|---|
+| `Configuration` | Connection and operator settings |
+| `Events` | All SDK events (see [Event Handlers](#event-handlers)) |
+| `Collection` | Live collections (see [Collections](#collections)) |
+| `ConnectionHandler` | Open the connection, reconnect, connection state |
+| `DeviceHandler` | Device retrieval, key simulation, tone test |
+| `CallHandler` | Make, answer and end calls; queues |
+| `BroadcastingHandler` | Groups and audio messages |
+| `AccessControlHandler` | Door opening |
+| `CallForwardingHandler` | Call forwarding rules |
+| `AudioEventHandler` | Audio analytics events |
+| `DatabaseHandler` | Placeholder; not implemented yet |
+| `Log` | Records call logs and door events (raises `OnCallLogEntryAdded`) |
+| `SystemMonitor` | Handles exceptions reported through `OnExceptionThrown` and WAMP client log messages |
+| `Wamp`, `Rest` | Low-level WAMP and REST clients |
+| `IsRunning` | `true` after `Start()` until `Dispose()` |
 
-### **1. The Core Object – The Static Entry Point**  
-
-The SDK is designed around a **static Core object** (`CoreHandler.Core`), which acts as a **singleton-style entry point** for accessing all major components, including **handlers, collections, events, and configurations**. This eliminates the need for manually instantiating multiple service objects.
-
-#### **Core Components of `CoreHandler.Core`**:
-  - `CoreHandler.Core.Configuration`: Holds global SDK settings.
-  - `CoreHandler.Core.ConnectionHandler`: Manages WAMP connections.
-  - `CoreHandler.Core.Events`: Handles all SDK-wide events.
-  - `CoreHandler.Core.CallHandler`: Manages active and queued calls.
-  - `CoreHandler.Core.DeviceHandler`: Handles device registration and retrieval.
-  - `CoreHandler.Core.AccessControlHandler`: Manages access control operations.
-  - `CoreHandler.Core.BroadcastingHandler`: Controls audio messaging and group broadcasts.
-  - `CoreHandler.Core.Collection`: Provides access to dynamically updated data structures.
-  - `CoreHandler.Core.Log`: Centralized logging and debugging.
-
-Since `CoreHandler.Core` is a **static reference**, all SDK interactions rely on it, ensuring **global availability** throughout the application.
-
-#### **Example Usage of CoreHandler.Core**
 ```csharp
-// Accessing the active call list
-var activeCalls = CoreHandler.Core.Collection.ActiveCalls;
+var activeCalls = core.Collection.ActiveCalls;
+bool isConnected = core.ConnectionHandler.IsConnected;
 
-// Posting a new call
-CoreHandler.Core.CallHandler.PostCall("1001", "1002", "setup", true);
-
-// Opening a door through Access Control
-CoreHandler.Core.AccessControlHandler.OpenDoor(selectedDevice);
-
-// Checking Connection Status
-bool isConnected = CoreHandler.Core.ConnectionHandler.IsConnected;
+var response = await core.CallHandler.PostCall(core.Configuration.OperatorDirNo, "1002", "setup");
+core.AccessControlHandler.OpenDoor(selectedDevice, core.Configuration.OperatorDirNo);
 ```
 
-This **static architecture** ensures **centralized control**, reducing the need for multiple object instances and providing **optimized performance**.
+### 2. Set the Operator Directory Number
 
----
+Calls and door opening are made from the operator station in `Configuration.OperatorDirNo`. Set it in the configuration before `Start()`.
 
-### **2. Operator Directory Number Must Be Set Before Performing Any Actions**
+`CallHandler` caches the operator directory number, so to change the operator while running, update the configuration **and** raise `OnOperatorDirNoChange`:
 
-After the connection is **established** and **devices are retrieved**, the **operator's directory number must be set before any action** (such as **placing calls, sending group messages, or using access control**).  
-Failure to set this value will **prevent call initiation** and **other critical operations**.
-
-#### **Setting the Operator's Directory Number**
 ```csharp
-CoreHandler.Core.Configuration.OperatorDirNo = "1001";
+core.Configuration.OperatorDirNo = "1002";
+core.Events.OnOperatorDirNoChange?.Invoke(this, "1002");
 ```
 
-✅ **Set it only after the connection is established and devices are available**.
+### 3. Collections Are Updated Automatically
 
-🚨 **Do not attempt to place calls or send messages before setting this value**.
+When the connection is established, the SDK retrieves the registered devices (raising `OnDeviceRetrievalStart` and `OnDeviceRetrievalEnd`), then groups, audio messages, queues and call forwarding rules in the background. After that, collections are kept up to date from realtime events and periodic refreshes:
 
----
-
-### **3. Dynamic Data Handling (Collections Are Auto-Updated)**  
-
-The SDK follows an **event-driven architecture**, meaning **all collections are updated automatically** when changes occur in **Zenitel Connect Pro**.  
-
-#### **Device Collection (Auto-Populated)**
-- When a connection is **established**, **all registered devices** are automatically retrieved and **added to the collection**.
-- **No work is required** from the developer to fetch or refresh devices.
-- If a device is **added, removed, renamed, or moved**, the collection updates automatically.
+- **Devices**: added, removed and state changes from device registration events.
+- **Active calls, call list and queued calls**: from call and call leg events.
+- **Groups and audio messages**: refreshed every 5 seconds while connected. Changed audio messages are updated in place (see [Broadcasting Messages](#d-broadcasting-messages)).
+- **Call forwarding rules**: refreshed periodically while connected, and after changes made through `CallForwardingHandler`. Changes raise `OnCallForwardingRulesChange`.
 
 ```csharp
-// Retrieve devices (already auto-populated)
-var devices = CoreHandler.Core.Collection.RegisteredDevices;
+var devices = core.Collection.RegisteredDevices;
 ```
 
-#### **Applies to All Collections**
-The same **auto-update principle** applies to:
-- **Active Calls**
-- **Queued Calls**
-- **Groups**
-- **Audio Messages**
-- **Directory Numbers**  
+On disconnect, groups and audio messages are cleared, and they are retrieved again on reconnect.
 
-Whenever changes occur **inside Zenitel Connect Pro**, the SDK **syncs the updates automatically**.
+### 4. Exception Handling with `OnExceptionThrown`
 
----
+The SDK catches exceptions inside its handlers and reports them through `OnExceptionThrown` instead of throwing them to your code. Always subscribe to it. Non-fatal errors during background retrieval are also reported through `OnDebugChanged`.
 
-### **4. Exception Handling with `OnExceptionThrown` (Central Logging)**  
-
-The SDK provides a **centralized exception handling mechanism** using `OnExceptionThrown`.  
-- Developers **do not need to manually handle exceptions** inside handlers or event listeners.  
-- Any unexpected errors **automatically trigger** `OnExceptionThrown`, allowing for **custom log handling**.
-
-#### **Example: Implementing a Custom Exception Logger**
 ```csharp
-CoreHandler.Core.Events.OnExceptionThrown += (sender, ex) =>
+core.Events.OnExceptionThrown += (sender, ex) =>
 {
-    Debug.Log($"Error: {ex.Message}");
-    MessageBox.Show("An error occurred: " + ex.Message);
+    Console.WriteLine($"Error: {ex.Message}");
 };
 ```
 
-This approach ensures **centralized exception logging** without modifying individual components.
+### 5. Core Functionalities
 
----
+#### A. Device Management
 
-### **5. Core Functionalities & How to Use Them**  
-
-The SDK provides modular components that allow developers to interact with **devices, calls, audio analytics, access control, and event-driven programming**.
-
----
-
-### **A. Device Management**  
-
-#### **Retrieve Registered Devices**
 ```csharp
-// Devices are automatically populated when connected to Zenitel Connect Pro.
-var devices = CoreHandler.Core.Collection.RegisteredDevices;
+// Devices are populated automatically after connecting.
+var devices = core.Collection.RegisteredDevices;
+
+// Call a device from the operator station
+var response = await core.CallHandler.PostCall(core.Configuration.OperatorDirNo, selectedDevice.dirno, "setup");
+
+// Tone test; the result is reported through Events.OnDeviceTest (ExtendedStatus)
+bool started = core.DeviceHandler.InitiateToneTest(selectedDevice.dirno, "3");
+
+// Simulate a key press; edge is "press" or "release"
+bool ok = core.DeviceHandler.SimulateKeyPress(selectedDevice.dirno, "m", "press");
 ```
 
-#### **Call a Selected Device**
+#### B. Call Handling
+
+All call operations return `Task<CallResponse>`. Check `Success` and `CompletionText`.
+
 ```csharp
-Task.Run(async () =>
-    await CoreHandler.Core.CallHandler.PostCall(
-        CoreHandler.Core.Configuration.OperatorDirNo,
-        selectedDevice.dirno,
-        "setup"
-    )
-);
+// Make a call. By default the operator's current call is hung up first; pass hangUpCurrent: false to keep it.
+var response = await core.CallHandler.PostCall("1001", "1002", "setup", hangUpCurrent: true);
+if (!response.Success)
+    Console.WriteLine($"Call failed: {response.CompletionText}");
+
+// Listen for active call changes
+core.Events.OnActiveCallListValueChange += (s, e) => { /* core.Collection.ActiveCalls changed */ };
+
+// End calls
+await core.CallHandler.DeleteCall(device.dirno);   // by directory number
+await core.CallHandler.DeleteCall(callId);         // by call id (int)
+await core.CallHandler.DeleteAllCall();
+
+// Answer a queued call
+var queued = core.Collection.CallQueue.FirstOrDefault();
+if (queued != null)
+    await core.CallHandler.AnswerQueuedCall(queued);
 ```
 
-#### **Perform a Tone Test on a Device**
-```csharp
-CoreHandler.Core.DeviceHandler.InitiateToneTest(selectedDevice.dirno, "3");
-```
-
----
-
-### **B. Call Handling**  
-
-#### **Initiate a Call**
-```csharp
-CoreHandler.Core.CallHandler.PostCall("1001", "1002", "setup", true);
-```
-
-#### **Listen for Active Call Changes**
-```csharp
-CoreHandler.Core.Events.OnActiveCallListValueChange += HandleActiveCallListChange;
-```
-
-#### **End an Active Call**
-```csharp
-CoreHandler.Core.CallHandler.DeleteCall(device.dirno);
-```
-
-#### **Answer a Queued Call**
-```csharp
-Task.Run(async () => await CoreHandler.Core.CallHandler.AnswerQueuedCall(queuedCall));
-```
-
----
-
-### **C. Audio Analytics**  
-
-#### **Process Audio Events**
-```csharp
-CoreHandler.Core.Events.AudioAnalytics.AudioEventDetected += HandleAudioEventDetection;
-```
+#### C. Audio Analytics
 
 ```csharp
-public void HandleAudioEventDetection(object sender, AudioEventDetected audioEvent)
+core.Events.AudioAnalytics.AudioEventDetected += HandleAudioEventDetection;
+
+void HandleAudioEventDetection(object sender, AudioEventDetected audioEvent)
 {
     Console.WriteLine($"Audio event detected: {audioEvent.EventType} at {audioEvent.Time}");
 }
 ```
 
----
+`core.Events.AudioAnalytics` also has `DataReceived` and `Heartbeat`.
 
-### **D. Broadcasting Messages**  
+#### D. Broadcasting Messages
 
-#### **Retrieve Groups and Audio Messages**
+Groups and audio messages are retrieved automatically after connecting. To force a refresh:
+
 ```csharp
-Task.Run(async () =>
+await core.BroadcastingHandler.RetrieveGroups();
+await core.BroadcastingHandler.RetrieveAudioMessages();
+```
+
+##### Play an Audio Message
+```csharp
+// action is normally "setup"; repeatCount is the number of plays, 0 = repeat until stopped
+core.BroadcastingHandler.PlayAudioMessage(audioMessage, targetGroup.Dirno, "setup", repeatCount: 1);
+```
+
+`PlayAudioMessage` returns immediately. Playback state is reported through `AudioMessage.IsPlaying` and `OnAudioMessagesChange` (sender is the message, the argument is `true` while playing).
+
+##### Stop an Audio Message
+```csharp
+core.BroadcastingHandler.StopAudioMessage(audioMessage);
+```
+
+##### React to Audio Message Changes
+While connected, the SDK re-reads the audio message list every 5 seconds. When a message's settings change in Zenitel Connect (for example its repetitions, display name or duration), the existing `AudioMessage` object in `core.Collection.AudioMessages` is updated in place, `IsPlaying` is kept, and `OnAudioMessageUpdated` is raised once for that message. `AudioMessage` also raises `PropertyChanged` for each property that changed, so data bindings refresh on their own.
+```csharp
+core.Events.OnAudioMessageAdded   += (s, msg) => Console.WriteLine($"Added: {msg.DisplayName}");
+core.Events.OnAudioMessageRemoved += (s, msg) => Console.WriteLine($"Removed: {msg.DisplayName}");
+core.Events.OnAudioMessageUpdated += (s, msg) =>
 {
-    await CoreHandler.Core.BroadcastingHandler.RetrieveGroups();
-    await CoreHandler.Core.BroadcastingHandler.RetrieveAudioMessages();
-});
+    // Same instance you received from OnAudioMessageAdded; it already holds the new values.
+    Console.WriteLine($"Updated: {msg.DisplayName}, repetitions = {msg.Repetitions}");
+};
 ```
 
-#### **Play an Audio Message**
+#### E. Access Control Management
+
 ```csharp
-CoreHandler.Core.BroadcastingHandler.PlayAudioMessage(audioMessage, targetGroup);
+core.Events.OnDoorOpen += (s, e) =>
+    Console.WriteLine(e.IsSuccess
+        ? $"Door {e.DoorDirno} opened by {e.FromDirno}"
+        : $"Door {e.DoorDirno} failed: {e.EventInformationMessage}");
+
+core.AccessControlHandler.OpenDoor(selectedDevice, core.Configuration.OperatorDirNo);
 ```
 
-#### **Stop an Audio Message**
-```csharp
-CoreHandler.Core.BroadcastingHandler.StopAudioMessage(audioMessage);
-```
+`OpenDoor` returns immediately. The result, success or failure, is always reported through `OnDoorOpen`. Door openings made elsewhere in the system are reported through the same event.
 
----
+#### F. GPIO (General Purpose Input/Output) Management
 
-### **E. Access Control Management**  
+Each `Device` exposes its GPIO lines through `device.Gpio` (`DeviceGpio`): **GPI** inputs such as door sensors and buttons, and **GPO** outputs such as relays and LEDs. The `DeviceGpio` model:
+- Loads a snapshot of all GPIO points over REST when the device is retrieved.
+- Receives live GPI/GPO changes over WAMP.
+- Activates and deactivates outputs over WAMP, falling back to REST.
 
-#### **Open a Door for a Device**
-```csharp
-CoreHandler.Core.AccessControlHandler.OpenDoor(selectedDevice);
-```
-
----
-
-### **F. GPIO (General Purpose Input/Output) Management**
-
-The SDK provides full support for monitoring and controlling **GPIO** (General Purpose Input/Output) lines on Zenitel devices. This includes both **GPI** (inputs, e.g., door sensors, buttons) and **GPO** (outputs, e.g., relays, LEDs).
-
-GPIO state is managed per-device through the `Device.Gpio` property, which exposes a `DeviceGpio` runtime model. This model:
-- Automatically subscribes to real-time GPI/GPO change events via WAMP.
-- Loads an initial snapshot of all GPIO points when the device is retrieved.
-- Provides methods to activate or deactivate GPO outputs.
-
-#### **Accessing GPIO State for a Device**
+##### Accessing GPIO State for a Device
 
 ```csharp
-var device = CoreHandler.Core.Collection.RegisteredDevices
-    .FirstOrDefault(d => d.dirno == "1001");
+var device = core.Collection.RegisteredDevices.FirstOrDefault(d => d.dirno == "1001");
 
 if (device?.Gpio != null)
 {
-    // Read all GPI (input) points
-    foreach (var input in device.Gpio.Inputs)
-    {
-        Console.WriteLine($"GPI {input.Id}: {input.State}");
-    }
+    await device.Gpio.WhenInitializedAsync();   // wait for the initial snapshot
 
-    // Read all GPO (output) points
+    foreach (var input in device.Gpio.Inputs)
+        Console.WriteLine($"GPI {input.Id}: {input.State}");
+
     foreach (var output in device.Gpio.Outputs)
-    {
         Console.WriteLine($"GPO {output.Id}: {output.State}");
-    }
 }
 ```
 
-#### **Listening for GPIO Changes**
+##### Listening for GPIO Changes
 
-##### **Per-Device: `DeviceGpio.Changed` Event**
+Per device, through `DeviceGpio.Changed`:
 ```csharp
 device.Gpio.Changed += (sender, args) =>
-{
-    Console.WriteLine($"Device {args.Dirno} - GPIO {args.Point.Id} " +
-                      $"({args.Point.Direction}): {args.Point.State}");
-};
+    Console.WriteLine($"Device {args.Dirno} - GPIO {args.Point.Id} ({args.Point.Direction}): {args.Point.State}");
 ```
 
-##### **Global: `CoreHandler.Core.Events.OnGpioEvent`**
+For all devices, through `Events.OnGpioEvent`:
 ```csharp
-CoreHandler.Core.Events.OnGpioEvent += (sender, gpioEventArgs) =>
-{
-    Console.WriteLine($"GPIO event on device {gpioEventArgs.Dirno}: " +
-                      $"{gpioEventArgs.Element.id} = {gpioEventArgs.Element.state}");
-};
+core.Events.OnGpioEvent += (sender, gpioEventArgs) =>
+    Console.WriteLine($"GPIO event on device {gpioEventArgs.Dirno}: {gpioEventArgs.Element.id} = {gpioEventArgs.Element.state}");
 ```
 
-#### **Controlling GPO Outputs**
+##### Controlling GPO Outputs
 ```csharp
-// Activate a relay indefinitely
-await device.Gpio.ActivateAsync("relay1", timeSeconds: null, CancellationToken.None);
-
-// Activate a relay for 5 seconds
-await device.Gpio.ActivateAsync("relay1", timeSeconds: 5, CancellationToken.None);
-
-// Deactivate a relay
+await device.Gpio.ActivateAsync("relay1", timeSeconds: null, CancellationToken.None); // until deactivated
+await device.Gpio.ActivateAsync("relay1", timeSeconds: 5, CancellationToken.None);    // auto-off after 5 s
 await device.Gpio.DeactivateAsync("relay1", CancellationToken.None);
 ```
 
-#### **Refreshing GPIO State**
+##### Refreshing GPIO State
 ```csharp
 await device.Gpio.RefreshAsync(CancellationToken.None);
 ```
 
----
+#### G. Call Forwarding
 
-### **G. Event Handling in the SDK**
-
-The SDK provides a robust **event-driven architecture**, allowing UI and logic components to react dynamically.
-
-#### **Listening to Device List Changes**
 ```csharp
-CoreHandler.Core.Events.OnDeviceListChange += HandleDeviceListChange;
+await core.CallForwardingHandler.RetrieveCallForwardingRules();
+
+var rules = core.CallForwardingHandler.GetRulesForDirno("1001");
+
+await core.CallForwardingHandler.AddOrUpdateCallForwardingRule(new CallForwardingRule
+{
+    Dirno = "1001", FwdType = "on_busy", FwdTo = "1002", Enabled = true
+});
+
+await core.CallForwardingHandler.DeleteCallForwardingRules("1001", "on_busy");  // "all" deletes every type
 ```
 
-#### **Listening to Operator Directory Number Changes**
+`FwdType` is `"unconditional"`, `"on_busy"` or `"on_timeout"`. Changes are reported through `OnCallForwardingRulesChange`.
+
+#### H. Event Handling
+
 ```csharp
-CoreHandler.Core.Events.OnOperatorDirNoChange += HandleOperatorDirnoChange;
+core.Events.OnDeviceListChange    += HandleDeviceListChange;     // EventHandler
+core.Events.OnOperatorDirNoChange += HandleOperatorDirnoChange;  // EventHandler<string>
+core.Events.OnConnectionChanged   += HandleConnectionChange;     // EventHandler<bool>
 ```
 
-#### **Listening to Connection Changes**
-```csharp
-CoreHandler.Core.Events.OnConnectionChanged += HandleConnectionChange_Client;
-```
+### 6. Summary
 
----
-
-### **6. Summary**
-The **Zenitel Connect Pro SDK** provides a **modular, event-driven, and centralized framework** for managing:
-- **Devices** (Automatically Populated)
-- **Calls (Active & Queued)**
-- **Audio analytics**
-- **Broadcasting**
+The SDK provides one event-driven entry point, `Core`, for:
+- **Devices** (populated automatically)
+- **Calls** (active and queued)
+- **Broadcasting** (groups and audio messages)
 - **Access control**
-- **GPIO (General Purpose I/O)** – monitor inputs, control outputs, and receive real-time state changes
-- **Real-time event handling**
-- **Seamless UI integration**
+- **Call forwarding**
+- **Audio analytics**
+- **GPIO**: read inputs and outputs, control outputs, receive state changes
 
-### **Important Notes**:
-✅ **Collections are auto-populated**; no manual fetching is required.  
-✅ **Set `OperatorDirNo` after connection & device retrieval, before placing calls or sending messages**.  
-✅ **Use `OnExceptionThrown` for centralized error handling**.  
-✅ **GPIO state is auto-loaded per device**; use `Device.Gpio` to read inputs/outputs and subscribe to changes.
-
----
-
-#### Event Handlers
-The SDK provides robust event handling to track changes and updates in real time. Below are the key event handlers available:
-
-| Event Name                      | Description                                                                 |
-|----------------------------------|-----------------------------------------------------------------------------|
-| `OnActiveVideoFeedChange`       | Fires when a change in the active camera feed is detected.                  |
-| `OnOperatorDirNoChange`         | Occurs when the operator directory number is updated.                       |
-| `OnDeviceListChange`            | Fires when the list of devices is updated.                                  |
-| `OnDeviceStateChange`           | Notifies changes in the state of a specific device.                         |
-| `OnActiveCallListValueChange`   | Fires when the value of the active call list is updated.                    |
-| `OnCallQueueListValueChange`    | Occurs when the queued call list undergoes modifications.                    |
-| `OnDeviceRetrievalStart`        | Signals the start of the device retrieval process.                          |
-| `OnDeviceRetrievalEnd`          | Signals the end of the device retrieval process.                            |
-| `OnLogEntryRequested`           | Fires when a new log entry request is initiated but not yet saved.          |
-| `OnLogEntryAdded`               | Triggered when a log entry is successfully added.                           |
-| `OnDebugChanged`                | Fires when debugging information is modified or added.                      |
-| `OnExceptionThrown`             | Used to handle exceptions and create error log entries.                     |
-| `OnQueuesAndCallsSync`          | Signals the CallHandler to retrieve all active and queued calls.            |
-| `OnConnectionChanged`           | Triggers on changes in connection status with Zenitel Connect.              |
-| `OnConfigurationChanged`        | Fires when configuration data changes.                                      |
-| `CallHandlerPopupRequested`     | Used to open or close a popup window.                                       |
-| `OnManualVideoFeedChange`       | Fires when a manual switch of the camera feed is requested.                 |
-| `OnGroupsListChange`            | Occurs when the list of groups changes.                                     |
-| `OnGroupsMsgUpdate`             | Fires when a group broadcast update is received.                            |
-| `OnDoorOpen`                    | Fires when a door open event is detected.                                   |
-| `OnAudioMessagesChange`         | Fires when an audio message update occurs.                                  |
-| `OnGpioEvent`                   | Fires when a GPIO (GPI/GPO) state change is received for any device.        |
-
-##### Audio Analytics Events
-The SDK also provides specialized event handlers for audio analytics:
-
-| Event Name                   | Description                                                                  |
-|------------------------------|------------------------------------------------------------------------------|
-| `DataReceived`               | Fires when the Audio Event Detector receives data.                           |
-| `Heartbeat`                  | Occurs when the Audio Event Detector sends a heartbeat signal every minute.  |
-| `AudioEventDetected`         | Fires when an audio event is detected (e.g., gunshot, aggression, glass break). |
-
-These event handlers allow developers to seamlessly integrate real-time monitoring, logging, and interaction functionalities within the system.
+### Important Notes
+✅ **Collections are populated and updated automatically**; use the `Retrieve…` methods only to force a refresh.  
+✅ **Set `OperatorDirNo` in the configuration before `Start()`**; raise `OnOperatorDirNoChange` when changing it at runtime.  
+✅ **Subscribe to `OnExceptionThrown`** for central error handling.  
+✅ **Events arrive on background threads**; marshal to the UI thread.  
+✅ **GPIO state is loaded per device**; use `Device.Gpio` to read inputs and outputs and subscribe to changes.
 
 ---
 
-#### Collections
-The SDK provides structured collections to manage various elements within Zenitel Connect. These collections help in organizing devices, active and queued calls, groups, and directory numbers efficiently.
+### Event Handlers
+All events are properties of `core.Events` of type `EventHandler` or `EventHandler<T>`; subscribe with `+=`.
 
-| Collection Name         | Description                                                                 |
-|------------------------|-----------------------------------------------------------------------------|
-| `RegisteredDevices`    | Holds all Zenitel devices registered with Zenitel Connect.                  |
-| `ActiveCalls`         | Contains the list of currently active calls.                                |
-| `CallQueue`          | Stores calls that are currently queued, waiting to be answered or processed. |
-| `Groups`             | Holds the groups defined within Zenitel Connect Pro for communication.        |
-| `AudioMessages`      | Contains uploaded system notifications, alerts, or pre-recorded messages.    |
-| `DirectoryNumbers`   | Stores directory numbers used for managing communication endpoints.          |
+**Connection and configuration**
 
-Each collection is lazily initialized to optimize memory usage, ensuring that objects are only created when accessed.
-These collections facilitate quick retrieval and management of devices, calls, and messages, allowing seamless integration within the Zenitel Connect ecosystem.
+| Event | Argument | Description |
+|---|---|---|
+| `OnConnectionChanged` | `bool` | Connected (after realtime subscriptions are ready) or disconnected. |
+| `OnConfigurationChanged` | `Configuration` | Raise it to apply new connection settings to the WAMP and REST clients. |
+| `OnOperatorDirNoChange` | `string` | Raise it to change the operator used by `CallHandler`. |
 
----
+**Devices and GPIO**
 
----
+| Event | Argument | Description |
+|---|---|---|
+| `OnDeviceRetrievalStart` / `OnDeviceRetrievalEnd` | — | Device retrieval started / finished. |
+| `OnDeviceListChange` | — | The device list changed. |
+| `OnDeviceAdded` / `OnDeviceRemoved` | `Device` | A device registered / unregistered. |
+| `OnDeviceStateChange` | `CallElement` | A call event changed the state of a device. |
+| `OnDeviceCallStateChange` | `Device` | A device's call state changed. |
+| `OnDeviceTest` | `ExtendedStatus` | Result of a tone test. |
+| `OnGpioEvent` | `WampGpioEventArgs` | A GPI/GPO state change was received for any device. |
 
-#### Models
-Here are the **tables for each model** with their properties and methods, ensuring nothing is skipped:
+**Calls and queues**
 
-### **AudioEventDetected**
+| Event | Argument | Description |
+|---|---|---|
+| `OnCallEvent` | `CallElement` | A call status event was received. |
+| `OnMakeCallEvent` | `CallElement` | A call was initiated. |
+| `OnActiveCallAdded` | `CallElement` | A call became active. |
+| `OnActiveCallRemoved` | `Device` | A device left an active call. |
+| `OnCallDeleted` | `CallElement` | A call was deleted. |
+| `OnActiveCallListValueChange` | — | The active call list changed. |
+| `OnQueuedCallAdded` / `OnQueuedCallRemoved` | `CallLegElement` | A call entered / left a queue. |
+| `OnCallAnswered` | `CallLegElement` | A queued call was answered. |
+| `OnCallQueueListValueChange` | — | The call queue changed. |
+| `OnQueueMemberAdded` / `OnQueueMemberRemoved` | `CallQueue` | Queue membership changed. |
+| `OnQueuesAndCallsSync` | — | Queues and calls were re-synchronized. |
 
-| **Property Name** | **Type**   | **Description**                                         |
-|-------------------|------------|---------------------------------------------------------|
-| FromDirno         | string     | Directory number of the device that detected the event. |
-| FromName          | string     | Name of the device that detected the event.             |
-| EventType         | string     | Type of detected audio event (e.g., gunshot, glass break). |
-| Probability       | string     | Probability of the event as a string.                  |
-| Time              | DateTime   | UTC time when the audio event was detected.            |
+**Groups, audio messages, doors, call forwarding**
 
-**Methods**: None
+| Event | Argument | Description |
+|---|---|---|
+| `OnGroupsListChange` | — | The group list changed. |
+| `OnGroupAdded` / `OnGroupRemoved` | `Group` | A group was added / removed. |
+| `OnAudioMessagesChange` | `bool` | Audio message playback started (`true`) or stopped (`false`), and `false` when the audio message list changes (added, removed or updated). |
+| `OnAudioMessageAdded` | `AudioMessage` | An audio message was added. |
+| `OnAudioMessageRemoved` | `AudioMessage` | An audio message was removed. |
+| `OnAudioMessageUpdated` | `AudioMessage` | An existing audio message's settings changed. Raised once per message; the argument is the same instance, already updated in place. |
+| `OnDoorOpen` | `OpenDoorEventData` | A door open request completed or failed, or a door was opened elsewhere. |
+| `OnCallForwardingRulesChange` | — | Call forwarding rules changed. |
 
----
+**Logging and diagnostics**
 
-### **DataReceived**
+| Event | Argument | Description |
+|---|---|---|
+| `OnExceptionThrown` | `Exception` | An exception was caught inside the SDK. |
+| `OnDebugChanged` | `(string, object)` | Non-fatal error during background retrieval: message and exception. |
+| `OnChildLogEntry` | `string` | Diagnostic message from the WAMP client. |
+| `OnCallLogEntryRequested` | `object` | A call ended or changed and a call log entry is about to be built (handled by `core.Log`). |
+| `OnCallLogEntryAdded` | `CallLog` | A call log entry was recorded. |
 
-| **Property Name** | **Type**   | **Description**                                         |
-|-------------------|------------|---------------------------------------------------------|
-| FromDirno         | string     | Directory number of the device that sent the data.      |
-| FromName          | string     | Name of the device that sent the data.                  |
-| Status            | string     | Status of the received audio data.                     |
-| UTC_Time          | DateTime   | Timestamp of the data reception.                       |
+**UI signalling**
 
-**Methods**: None
+| Event | Argument | Description |
+|---|---|---|
+| `OnActiveVideoFeedChange` | — | The active call changed, so a camera view bound to it should switch. |
+| `CallHandlerPopupRequested` | `bool` | A call UI should be shown (`true`) or hidden (`false`). |
+| `OnManualVideoFeedChange` | `object` | Not raised by the SDK; available for your own signalling. |
+| `OnGroupsMsgUpdate` | `object` | Not raised by the SDK; available for your own signalling. |
 
----
+#### Audio Analytics Events
+Available under `core.Events.AudioAnalytics`:
 
-### **Heartbeat**
-
-| **Property Name** | **Type**   | **Description**                                         |
-|-------------------|------------|---------------------------------------------------------|
-| FromDirno         | string     | Directory number of the device that sent the heartbeat. |
-| FromName          | string     | Name of the device that sent the heartbeat.             |
-| UTC_Time          | DateTime   | Timestamp of the heartbeat signal.                     |
-
-**Methods**: None
-
----
-
-### **AudioMessage**
-
-| **Property Name** | **Type**   | **Description**                                         |
-|-------------------|------------|---------------------------------------------------------|
-| Id                | string     | Unique identifier for the audio message.               |
-| Dirno             | string     | Directory number associated with the message.          |
-| FileName          | string     | Name of the audio file.                                |
-| FilePath          | string     | Path to the stored file.                               |
-| FileSize          | long       | Size of the file in bytes.                             |
-| Duration          | int        | Duration of the audio message in seconds.              |
-| IsPlaying         | bool       | Indicates if the message is currently playing.         |
-
-**Methods**:
-
-| **Method Name**                     | **Description**                                                                                 |
-|-------------------------------------|-------------------------------------------------------------------------------------------------|
-| `OnPropertyChanged(string propertyName)` | Invokes a property changed event when a property value is updated.                             |
-| `SetValuesFromSDK(WampAudioMessageElement sdkAudioMessageElement)` | Updates the instance with values from the SDK message element.                                  |
-| `NewDeviceFromSdkElement(WampAudioMessageElement sdkAudioMessageElement)` | Creates a new instance of `AudioMessage` from the SDK element.                                |
-
----
-
-### **CallElement**
-
-| **Property Name** | **Type**   | **Description**                                         |
-|-------------------|------------|---------------------------------------------------------|
-| CallId            | string     | Unique identifier for the call.                        |
-| CallType          | string     | Type of call (e.g., normal, queued).                   |
-| CallState         | string     | Current state of the call.                             |
-| FromDirno         | string     | Directory number of the caller.                       |
-| ToDirno           | string     | Directory number of the recipient.                    |
-| Priority          | int        | Priority level of the call.                           |
-
-**Methods**:
-
-| **Method Name**                                  | **Description**                                                    |
-|--------------------------------------------------|----------------------------------------------------------------------|
-| `NewCallElementFromSdkCallElement(WampCallElement wampCallElement)` | Creates a new instance of `CallElement` from the WAMP call element. |
+| Event | Argument | Description |
+|---|---|---|
+| `DataReceived` | `DataReceived` | The audio event detector sent data. |
+| `Heartbeat` | `Heartbeat` | The audio event detector is alive (sent periodically). |
+| `AudioEventDetected` | `AudioEventDetected` | An audio event was detected (e.g. gunshot, aggression, glass break). |
 
 ---
 
-### **CallLegElement**
+### Collections
+`core.Collection` exposes live lists maintained by the SDK. Treat them as read-only and use the handler methods to make changes. Each list is created on first access.
 
-| **Property Name** | **Type**   | **Description**                                         |
-|-------------------|------------|---------------------------------------------------------|
-| CallId            | string     | Unique call identifier.                                |
-| Dirno             | string     | Directory number of the associated call leg.           |
-| Name              | string     | Name of the associated call leg.                       |
-| Priority          | int        | Priority level of the call leg.                        |
-
-**Methods**: None
-
----
-
-### **CallLog**
-
-| **Property Name** | **Type**   | **Description**                                         |
-|-------------------|------------|---------------------------------------------------------|
-| CallId            | string     | Unique identifier for the call.                        |
-| StartTime         | DateTime   | Timestamp when the call started.                      |
-| EndTime           | DateTime   | Timestamp when the call ended.                        |
-| Participants      | List<string>| List of participants in the call.                    |
-
-**Methods**: None
+| Collection | Type | Contents |
+|---|---|---|
+| `RegisteredDevices` | `List<Device>` | All devices registered with Zenitel Connect. |
+| `ActiveCalls` | `List<Device>` | Devices currently in a call. |
+| `CallList` | `List<CallElement>` | Current calls. |
+| `CallQueue` | `List<CallLegElement>` | Queued call legs waiting to be answered. |
+| `Groups` | `List<Group>` | Groups defined in Zenitel Connect. |
+| `AudioMessages` | `List<AudioMessage>` | Pre-recorded audio messages uploaded to Zenitel Connect. |
+| `DirectoryNumbers` | `List<DirectoryNumber>` | Directory numbers. |
+| `CallForwardingRules` | `List<CallForwardingRule>` | Call forwarding rules. |
 
 ---
 
-### **Camera**
+### Models
+All models are in the `ConnectPro.Models` namespace unless noted. Several models also have `ToDto()` / `FromDto()` methods for persistence, and `NewXFromSdkElement` / `SetValuesFromSDK` methods that the SDK uses to convert WAMP elements.
 
-| **Property Name** | **Type**   | **Description**                                         |
-|-------------------|------------|---------------------------------------------------------|
-| Id                | string     | Unique identifier for the camera.                     |
-| FQID              | string     | Fully Qualified Identifier for the camera.            |
-| Name              | string     | Name of the camera.                                   |
+#### AudioEventDetected
+`ConnectPro.Models.AudioAnalytics`
 
-**Methods**: None
+| Property | Type | Description |
+|---|---|---|
+| FromDirno | string | Directory number of the device that detected the event. |
+| FromName | string | Name of the device that detected the event. |
+| EventType | string | Type of audio event (e.g. gunshot, glass break). |
+| Probability | string | Probability of the event. |
+| Time | DateTime | Time the event was detected. |
+
+#### DataReceived
+`ConnectPro.Models.AudioAnalytics`
+
+| Property | Type | Description |
+|---|---|---|
+| FromDirno | string | Directory number of the device that sent the data. |
+| FromName | string | Name of the device that sent the data. |
+| Status | string | Status reported by the detector. |
+| UCT_time | string | Timestamp reported by the detector. |
+
+#### Heartbeat
+`ConnectPro.Models.AudioAnalytics`
+
+| Property | Type | Description |
+|---|---|---|
+| FromDirno | string | Directory number of the device that sent the heartbeat. |
+| FromName | string | Name of the device that sent the heartbeat. |
+| UCT_time | string | Timestamp reported by the detector. |
+
+#### AudioMessage
+
+| Property | Type | Description |
+|---|---|---|
+| Id | int | Local identifier (e.g. a database key). Not sent by Zenitel Connect. |
+| MessageId | int | Message identifier in Zenitel Connect. |
+| Dirno | string | Directory number associated with the message. |
+| DirnoId | int | Directory number identifier. |
+| DisplayName | string | Display name of the message. |
+| Description | string | Description of the message. |
+| FeatureType | string | Feature type of the message. |
+| FileName | string | Name of the audio file. |
+| FilePath | string | Path to the stored file. |
+| FileSize | int | Size of the file in bytes. |
+| Duration | int? | Duration of the audio message in seconds. |
+| Repetitions | int | Number of repetitions configured in Zenitel Connect. |
+| IsPlaying | bool | Whether the message is currently playing. Set by the SDK during playback; never changed by list updates. |
+
+`AudioMessage` implements `INotifyPropertyChanged` and raises `PropertyChanged` for every property above, only when the value actually changes. Related: `AudioMessageWrapper` (`AudioMessages`, `AvailableSpace`, `UsedSpace`) is returned by `BroadcastingHandler.GetAudioMessages()`.
+
+| Method | Description |
+|---|---|
+| `SetValuesFromSDK(wamp_audio_messages_element)` | Updates the instance from a WAMP element. |
+| `NewDeviceFromSdkElement(wamp_audio_messages_element)` | Creates a new `AudioMessage` from a WAMP element. |
+| `ToDto()` / `FromDto(AudioMessageDto)` | Converts to and from `AudioMessageDto`. |
+
+#### CallElement
+
+| Property | Type | Description |
+|---|---|---|
+| CallId | int | Call identifier. |
+| CallType | CallType | Type of call. |
+| CallState | CallState | Current state of the call. |
+| FromDirno | string | Directory number of the caller. |
+| FromLegId | string | Leg id of the caller. |
+| ToDirno | string | Directory number that was called. |
+| ToDirnoCurrent | string | Directory number currently handling the call (e.g. after forwarding). |
+| Groups | List&lt;string&gt; | Groups involved in the call. |
+| Priority | int | Priority of the call. |
+| QueuePos | int | Position in the queue. |
+| Reason | Reason | Reason for the current state. |
+| StartTime | DateTime | Time the call started. |
+| CallLegs | List&lt;CallLegElement&gt; | The call's legs. |
+
+| Method | Description |
+|---|---|
+| `NewCallElementFromSdkCallElement(wamp_call_element)` | Creates a new `CallElement` from a WAMP element. |
+
+#### CallLegElement
+Property names follow the server's field names.
+
+| Property | Type | Description |
+|---|---|---|
+| call_id | string | Call identifier. |
+| leg_id | string | Leg identifier. |
+| call_type | CallType? | Type of call. |
+| state | CallState? | State of the leg. |
+| reason | Reason? | Reason for the current state. |
+| leg_role | string | Role of the leg. |
+| dirno | string | Directory number of the leg. |
+| name | string | Name of the leg's device. |
+| from_dirno | string | Directory number of the caller. |
+| to_dirno | string | Directory number that was called. |
+| channel | string | Channel. |
+| priority | string | Priority of the leg. |
+| Cameras | List&lt;ICamera&gt; | Cameras associated with the leg. |
+
+| Method | Description |
+|---|---|
+| `NewCallLegElementFromSdkElement(wamp_call_leg_element)` | Creates a new `CallLegElement` from a WAMP element. |
+
+#### CallLog
+
+| Property | Type | Description |
+|---|---|---|
+| Id | int | Local identifier. |
+| Time | DateTime | Time of the entry. |
+| DeviceName | string | Name of the device. |
+| Location | string | Location of the device. |
+| FromDirno | string | Directory number of the caller. |
+| ToDirno | string | Directory number that was called. |
+| AnsweredByDirno | string | Directory number that answered. |
+| CallType | string | Type of call. |
+| Reason | string | Reason. |
+| State | string | Call state. |
+| sender | object | Source of the entry. |
+
+Methods: `ToDto()` / `FromDto(CallLogDto)`.
+
+#### CallQueue
+
+| Property | Type | Description |
+|---|---|---|
+| queue_dirno | string | Directory number of the queue. |
+| calls | List&lt;CallElement&gt; | Calls in the queue. |
+| operators | List&lt;string&gt; | Operators serving the queue. |
+
+#### CallForwardingRule
+Implements `INotifyPropertyChanged`.
+
+| Property | Type | Description |
+|---|---|---|
+| Dirno | string | Directory number the rule applies to. |
+| FwdType | string | `"unconditional"`, `"on_busy"` or `"on_timeout"`. |
+| FwdTo | string | Directory number calls are forwarded to. |
+| Enabled | bool | Whether the rule is active. |
+
+#### Camera
+
+| Property | Type | Description |
+|---|---|---|
+| Id | int | Identifier. |
+| FQID | string | Fully qualified identifier of the camera. |
+| Name | string | Name of the camera. |
+| AssociatedDevices | ICollection&lt;Device&gt; | Devices associated with the camera. |
+| DeviceCameras | ICollection&lt;DeviceCamera&gt; | Device–camera links. |
+
+Methods: `ToDto()` / `FromDto(CameraDto)`.
+
+#### Configuration
+`ConnectPro.Configuration` (used by `Core`) derives from `ConnectPro.Models.Configuration`.
+
+| Property | Type | Description |
+|---|---|---|
+| ServerAddr | string | IP address or host name of the Zenitel Connect Platform. |
+| Port | string | `"8086"` encrypted (wss), `"8087"` unencrypted. |
+| Realm | string | WAMP realm, normally `"zenitel"`. |
+| UserName / Password | string | Credentials. |
+| OperatorDirNo | string | Directory number of the operator station. |
+| MachineName | string | Name of the machine running the integration. |
+| Operator | Operator | Operator details. |
+| ControllerName | string | Name of the controller. |
+| DisplayConfigurationInSmartClient | bool | Whether the configuration is shown in the Smart Client. |
+| EnablePopupWindow | bool | Whether popup windows are enabled. |
+| ID | int | Local identifier. |
+| ErrorLogFilePath | string | `ConnectPro.Configuration` only. Defaults to `%LOCALAPPDATA%\Zenitel Connect Pro\Errors.log`. |
+
+| Method | Description |
+|---|---|
+| `ConnectPro.Configuration.GetDefaultConfiguration()` | Returns a default configuration (see [Basic Configuration](#basic-configuration)). |
+| `FillEmptyValuesWithDefaults()` | Fills empty properties with default values. |
+| `ToDto()` / `FromDto(ConfigurationDto)` | Converts to and from `ConfigurationDto`. |
+
+#### Device
+
+| Property | Type | Description |
+|---|---|---|
+| dirno | string | Directory number. |
+| name | string | Name of the device. |
+| device_ip | string | IP address. |
+| device_type | string | Device type. |
+| location | string | Location. |
+| DeviceState | DeviceState? | `reachable`, `unreachable` or `unknown`. |
+| CallState | CallState? | Current call state. |
+| Gpio | DeviceGpio | GPIO lines of the device (see [GPIO](#f-gpio-general-purpose-inputoutput-management)). |
+| Cameras | ICollection&lt;ICamera&gt; | Associated cameras. |
+| DeviceCameras | ICollection&lt;DeviceCamera&gt; | Device–camera links. |
+| DeviceId | int | Local identifier. |
+| NodeNumber | byte | Node number. |
+| Username / Password / ServerIP | string | Device credentials and server address, if used. |
+| OnCallStateChange | EventHandler&lt;CallState&gt; | Raised when this device's call state changes. |
+
+| Method | Description |
+|---|---|
+| `NewDeviceFromSdkElement(wamp_device_registration_element[, IGpioTransport])` | Creates a new `Device` from a WAMP element. |
+| `SetValuesFromSDK(wamp_device_registration_element)` | Updates the instance from a WAMP element. |
+| `ToDto()` / `FromDto(DeviceDto)` | Converts to and from `DeviceDto`. |
+
+#### DeviceGpio, GpioPoint, GpioChangedEventArgs
+`DeviceGpio` is in `ConnectPro.Models.GPIO`; `GpioPoint` and `GpioChangedEventArgs` are in `ConnectPro.Models`.
+
+| Type | Members |
+|---|---|
+| `DeviceGpio` | `Dirno`, `Inputs`, `Outputs`, `Changed`, `ActivateAsync`, `DeactivateAsync`, `RefreshAsync`, `WhenInitializedAsync` |
+| `GpioPoint` | `Id` (e.g. `"relay1"`, `"gpi4"`), `Direction` (`Gpi`/`Gpo`), `State` (`Unknown`/`Inactive`/`Active`), `UpdatedUtc`, `RawState` |
+| `GpioChangedEventArgs` | `Dirno`, `Point` |
+
+#### DeviceCamera
+
+| Property | Type | Description |
+|---|---|---|
+| DeviceId | int | Device identifier. |
+| CameraId | int | Camera identifier. |
+| Device | Device | The device. |
+| Camera | Camera | The camera. |
+
+Methods: `ToDto()` / `FromDto(DeviceCameraDto)`.
+
+#### DeviceSettings
+Abstract base class for device-specific settings.
+
+| Property | Type | Description |
+|---|---|---|
+| DeviceId | int | Device identifier. |
+| Device | Device | The device. |
+
+#### DirectoryNumber
+
+| Property | Type | Description |
+|---|---|---|
+| Id | int | Local identifier. |
+| Dirno | string | Directory number. |
+| DisplayName | string | Display name. |
+
+#### ExceptionLog
+
+| Property | Type | Description |
+|---|---|---|
+| Id | string | Identifier. |
+| Type | string | Exception type. |
+| Sender | string | Source of the exception. |
+| Message | string | Exception message. |
+| DateTime | DateTime | When the exception occurred. |
+
+#### Group
+Implements `INotifyPropertyChanged`.
+
+| Property | Type | Description |
+|---|---|---|
+| Dirno | string | Directory number of the group. |
+| DisplayName | string | Name of the group. |
+| Priority | string | Priority of the group. |
+| Members | string[] | Directory numbers of the members. |
+| IsBusy | bool | Whether the group is in a call. |
+| BroadcastedMessageName | string | Name of the message being broadcast to the group. |
+| Id | string | Local identifier. |
+| OnBussyStateChange | EventHandler&lt;bool&gt; | Raised when `IsBusy` changes. |
+
+Methods: `NewGroupFromSdkElement`, `SetValuesFromSDK`, `ToDto()` / `FromDto(GroupDto)`.
+
+#### OpenDoorEventData
+`ConnectPro.Models.AccessControl`
+
+| Property | Type | Description |
+|---|---|---|
+| IsSuccess | bool | Whether the door was opened. |
+| FromDirno | string | Directory number that requested the opening. |
+| DoorDirno | string | Directory number of the door station. |
+| EventInformationMessage | string | Server's reason when the request failed. |
+| EventTime | DateTime | Time of the event. |
+
+#### Operator
+
+| Property | Type | Description |
+|---|---|---|
+| MachineName | string | Machine the operator runs on. |
+| DirectoryNumber | string | Operator's directory number. |
+
+Methods: `ToDto()` / `FromDto(OperatorDto)`.
+
+#### PrerecordedMessage
+
+| Property | Type | Description |
+|---|---|---|
+| Id | int | Identifier. |
+| Name | string | Name of the message. |
+| Dirno | string | Directory number of the message. |
+| GroupNo | string | Group the message is played to. |
+
+#### CallResponse
+`ConnectPro.Models.Responses`. Returned by all `CallHandler` call operations; check `Success` and `CompletionText`.
 
 ---
 
-### **Configuration**
+### Handlers
+All handlers are created by `Core.Start()` and released by `Core.Dispose()`. Use them through `core.<HandlerName>`; you don't need to construct them yourself. Every handler also has a `ParentIpAddress` property and implements `IDisposable`, except `DatabaseHandler`.
 
-| **Property Name** | **Type**   | **Description**                                         |
-|-------------------|------------|---------------------------------------------------------|
-| ErrorLogFilePath  | string     | File path for error logging.                           |
+#### AccessControlHandler
+Opens doors.
 
-**Methods**:
+| Member | Returns | Description |
+|---|---|---|
+| `OpenDoor(Device ele, string operatorDirNo)` | void | Requests the door of the given device to open. The result is reported through `OnDoorOpen`. |
+| `OpenDoorEventData` | OpenDoorEventData | The last door event. |
 
-| **Method Name**                      | **Description**                                     |
-|--------------------------------------|-----------------------------------------------------|
-| `GetLogPath()`                       | Retrieves the path for the error log file.          |
-| `GetDefaultConfiguration()`          | Creates and returns a default configuration.        |
+#### AudioEventHandler
+Subscribes to audio analytics events from the WAMP client and raises `Events.AudioAnalytics.DataReceived`, `Heartbeat` and `AudioEventDetected`. It has no public methods besides `Dispose()`.
 
----
+#### BroadcastingHandler
+Manages groups and audio messages, and plays and stops audio messages.
 
-### **Device**
+| Member | Returns | Description |
+|---|---|---|
+| `RetrieveGroups()` | Task | Fetches groups (members from REST) and reconciles `Collection.Groups`. Also runs every 5 seconds while connected. |
+| `GetGroups()` | IEnumerable&lt;Group&gt; | Fetches groups from the server without updating the collection. |
+| `RetrieveAudioMessages()` | Task | Fetches audio messages and reconciles `Collection.AudioMessages`: raises `OnAudioMessageAdded` / `OnAudioMessageRemoved`, and updates changed messages in place with `OnAudioMessageUpdated`. Also runs every 5 seconds while connected. |
+| `GetAudioMessages()` | AudioMessageWrapper | Fetches audio messages from the server without updating the collection. |
+| `PlayAudioMessage(AudioMessage audioMessage, string groupDirno, string action, int repeatCount)` | void | Plays the message to a group. `repeatCount` is the number of plays; `0` repeats until stopped. Returns immediately. |
+| `StopAudioMessage(AudioMessage msg)` | void | Stops playback of the message. |
 
-| **Property Name** | **Type**   | **Description**                                         |
-|-------------------|------------|---------------------------------------------------------|
-| DeviceId          | string     | Unique identifier for the device.                     |
-| NodeNumber        | int        | Node number assigned to the device.                   |
-| DeviceState       | string     | Current state of the device.                          |
+#### CallForwardingHandler
+Manages call forwarding rules in `Collection.CallForwardingRules`.
 
-**Methods**: None
+| Member | Returns | Description |
+|---|---|---|
+| `RetrieveCallForwardingRules()` | Task&lt;bool&gt; | Fetches all rules. |
+| `RetrieveCallForwardingRules(string dirno, string fwdType)` | Task&lt;bool&gt; | Fetches the rules for one directory number and type. |
+| `AddOrUpdateCallForwardingRule(CallForwardingRule rule)` | Task&lt;bool&gt; | Adds or updates one rule. |
+| `AddOrUpdateCallForwardingRules(List<CallForwardingRule> rules)` | Task&lt;bool&gt; | Adds or updates several rules. |
+| `DeleteCallForwardingRules(string dirno, string fwdType)` | Task&lt;bool&gt; | Deletes rules; `fwdType = "all"` deletes every type. |
+| `GetRulesForDirno(string dirno)` | List&lt;CallForwardingRule&gt; | Returns the cached rules for a directory number. |
+| `IsExecutingRetrieval` | bool | Whether a retrieval is in progress. |
 
----
+#### CallHandler
+Makes, answers and ends calls, and keeps active calls and queues up to date.
 
-### **DeviceCamera**
+| Member | Returns | Description |
+|---|---|---|
+| `PostCall(string from_dir, string to_dir, string action, bool hangUpCurrent = true)` | Task&lt;CallResponse&gt; | Makes a call. |
+| `AnswerQueuedCall(CallLegElement queuedDevice)` | Task&lt;CallResponse&gt; | Answers a queued call. |
+| `DeleteCall(string dirno)` / `DeleteCall(int callId)` | Task&lt;CallResponse&gt; | Ends a call by directory number or call id. |
+| `DeleteAllCall()` | Task&lt;CallResponse&gt; | Ends all calls. |
+| `GetAllCalls(string dirno = null, string callid = null, string state = null)` | Task&lt;List&lt;CallElement&gt;&gt; | Queries calls from the server. |
+| `GetAllQueues(string dirno = "", string fromDirno = "", string callid = "")` | List&lt;CallLegElement&gt; | Queries queued call legs from the server. |
+| `GetAllDefinedQueues(string queueDirno = "")` | List&lt;CallQueue&gt; | Queries the defined queues. |
+| `RetrieveQueues()` | Task | Refreshes `Collection.CallQueue`. |
+| `AddToActiveCalls(Device)` / `RemoveFromActiveCall(Device)` | Task / void | Updates `Collection.ActiveCalls`. Used internally. |
+| `AddToQueuedCalls(CallLegElement)` / `RemoveFromQueuedCalls(...)` | Task | Updates `Collection.CallQueue`. Used internally. |
+| `ActiveDevice` | Device | The device in the operator's current call. |
+| `IsExecutingQueueRetrieval` | bool | Whether a queue retrieval is in progress. |
 
-| **Property Name** | **Type**   | **Description**                                         |
-|-------------------|------------|---------------------------------------------------------|
-| DeviceId          | string     | ID of the device.                                      |
-| CameraId          | string     | ID of the associated camera.                          |
+#### ConnectionHandler
+Manages the connection to the Zenitel Connect Platform. Reconnects automatically a limited number of times; the counter is reset on every successful connection.
 
-**Methods**: None
+| Member | Returns | Description |
+|---|---|---|
+| `OpenConnection()` | void | Opens the WAMP connection and authenticates the REST client. |
+| `RecoonectAsync()` | Task | Reconnects, e.g. after changing the configuration. |
+| `Recconect()` | void | Synchronous reconnect. |
+| `ResetRecconectionCounter()` | void | Resets the automatic reconnection counter. |
+| `IsConnected` | bool | Whether the connection is up. |
+| `IsReconnecting` | bool | Whether a reconnect is in progress. |
 
----
+#### DatabaseHandler
+Placeholder for synchronizing collections with a database. **Not implemented yet**; it has no public methods.
 
-### **DeviceSettings**
+#### DeviceHandler
+Retrieves registered devices and routes device events.
 
-| **Property Name** | **Type**   | **Description**                                         |
-|-------------------|------------|---------------------------------------------------------|
-| Volume            | int        | Volume level of the device.                            |
-| Brightness        | int        | Brightness level.                                      |
-
-**Methods**: None
-
----
-
-### **DirectoryNumber**
-
-| **Property Name** | **Type**   | **Description**                                         |
-|-------------------|------------|---------------------------------------------------------|
-| Dirno             | string     | Directory number.                                      |
-| Name              | string     | Name associated with the directory number.            |
-
-**Methods**: None
-
----
-
-### **ExceptionLog**
-
-| **Property Name** | **Type**   | **Description**                                         |
-|-------------------|------------|---------------------------------------------------------|
-| ExceptionMessage  | string     | Message describing the exception.                      |
-| Timestamp         | DateTime   | When the exception occurred.                           |
-
-**Methods**: None
-
----
-
-### **Group**
-
-| **Property Name** | **Type**   | **Description**                                         |
-|-------------------|------------|---------------------------------------------------------|
-| GroupId           | string     | Unique identifier for the group.                       |
-| Name              | string     | Name of the group.                                     |
-
-**Methods**: None
-
----
-
-### **Operator**
-
-| **Property Name** | **Type**   | **Description**                                         |
-|-------------------|------------|---------------------------------------------------------|
-| OperatorId        | string     | Unique identifier for the operator.                    |
-| Name              | string     | Name of the operator.                                  |
-
-**Methods**: None
+| Member | Returns | Description |
+|---|---|---|
+| `RetrieveRegisteredDevices()` | void | Fetches the registered devices and updates `Collection.RegisteredDevices`. Raises `OnDeviceRetrievalStart` / `OnDeviceRetrievalEnd`. |
+| `GetRegisteredDevices()` | IEnumerable&lt;Device&gt; | Fetches the registered devices without updating the collection. |
+| `SimulateKeyPress(string dirno, string key, string edge)` | bool | Simulates a key press; `edge` is `"press"` or `"release"`. |
+| `InitiateToneTest(string dirno, string toneGroup)` | bool | Starts a tone test. The result is reported through `OnDeviceTest`. |
+| `IsExecutingDeviceRetrieval` | bool | Whether a device retrieval is in progress. |
 
 ---
 
-### **PrerecordedMessage**
-
-| **Property Name** | **Type**   | **Description**                                         |
-|-------------------|------------|---------------------------------------------------------|
-| MessageId         | string     | Unique identifier for the message.                     |
-| FileName          | string     | Name of the audio file.                                |
-| Duration          | int        | Duration of the message.                               |
-
-**Methods**: None
-
----
-
-Here’s the enhanced **Handlers** description with method return types included:
-
----
-
-### **AccessControlHandler**
-
-**Description**: Manages access control features, such as unlocking doors and interacting with access-related devices.  
-**Key Features**:
-- Handles the IP address of the parent device.
-- Uses the WAMP client for communication.
-
-**Properties**:
-| **Property**         | **Type**   | **Description**                                 |
-|-----------------------|------------|-------------------------------------------------|
-| `ParentIpAddress`    | string     | IP address of the parent device.                |
-
-**Methods**:
-| **Method**             | **Return Type** | **Description**                                                   |
-|-------------------------|-----------------|-------------------------------------------------------------------|
-| `#ctor`               | void            | Initializes the handler with references to events, WAMP client, and parent IP. |
-| `OpenDoor(Device ele)`| bool            | Opens a door associated with the specified device.                 |
-
----
-
-### **AudioEventHandler**
-
-**Description**: Processes audio events detected by the system, such as data receiving, audio event detection, and detector alive signals.  
-**Key Features**:
-- Interacts with the WAMP client to handle real-time audio analytics events.
-
-**Properties**:
-| **Property**         | **Type**   | **Description**                                 |
-|-----------------------|------------|-------------------------------------------------|
-| `ParentIpAddress`    | string     | IP address of the parent device.                |
-
-**Methods**:
-| **Method**                           | **Return Type** | **Description**                                                       |
-|---------------------------------------|-----------------|-----------------------------------------------------------------------|
-| `#ctor`                              | void            | Initializes the handler with references to events, WAMP client, and parent IP. |
-| `HandleAudioEventDetection`          | void            | Handles audio event detection and triggers the related event.         |
-| `HandleAudioDataReceivingEvent`      | void            | Handles audio data reception and triggers the data received event.    |
-| `HandleAudioDetectorAliveEvent`      | void            | Processes detector alive signals and triggers the heartbeat event.    |
-
----
-
-### **BroadcastingHandler**
-
-**Description**: Manages group and audio message broadcasting. Handles retrieving, playing, stopping, and managing audio messages.  
-**Key Features**:
-- Manages group and audio message retrieval using WAMP.
-- Plays or stops audio messages for defined groups.
-
-**Properties**:
-| **Property**                        | **Type**   | **Description**                                                    |
-|--------------------------------------|------------|--------------------------------------------------------------------|
-| `IsExecutingGroupRetrieval`         | bool       | Indicates if group retrieval is in progress.                       |
-| `IsExecutingAudioMessagesRetrieval` | bool       | Indicates if audio message retrieval is in progress.               |
-| `ParentIpAddress`                   | string     | IP address of the parent device.                                   |
-
-**Methods**:
-| **Method**                             | **Return Type** | **Description**                                                       |
-|-----------------------------------------|-----------------|-----------------------------------------------------------------------|
-| `#ctor`                                | void            | Initializes the handler with references to collections, events, WAMP client, and parent IP. |
-| `HandleConnectionChange`               | void            | Updates group and audio message lists when a connection change occurs. |
-| `RetrieveGroups`                       | bool            | Fetches groups from the server and updates the collection.            |
-| `RetrieveAudioMessages`                | bool            | Fetches audio messages from the server and updates the collection.    |
-| `PlayAudioMessage(AudioMessage, ...)`  | bool            | Plays the specified audio message for a group.                        |
-| `StopAudioMessage(AudioMessage msg)`   | bool            | Stops the playback of the specified audio message.                    |
-
----
-
-### **CallHandler**
-
-**Description**: Processes call-related operations, such as managing active calls, queued calls, and synchronization with the system.  
-**Key Features**:
-- Handles call initiation, updates, and synchronization of active and queued calls.
-- Manages operator and device interactions during calls.
-
-**Properties**:
-| **Property**       | **Type**   | **Description**                                 |
-|---------------------|------------|-------------------------------------------------|
-| `ParentIpAddress`  | string     | IP address of the parent device.                |
-| `Operator`         | Device     | The operator device.                            |
-| `ActiveDevice`     | Device     | The currently active device.                    |
-
-**Methods**:
-| **Method**                               | **Return Type** | **Description**                                                      |
-|-------------------------------------------|-----------------|----------------------------------------------------------------------|
-| `#ctor`                                  | void            | Initializes the handler with references to collections, events, WAMP client, and parent IP. |
-| `HandleCallStatusChangedEvent`           | void            | Updates active calls or queues based on call status changes.         |
-| `HandleCallQueueChange`                  | void            | Updates the queued calls collection on queue changes.                |
-| `PostCall`                               | bool            | Initiates a new call with specified parameters.                      |
-| `AddToActiveCalls(Device)`               | bool            | Adds a device to the active calls list.                              |
-| `RemoveFromActiveCall(Device)`           | bool            | Removes a device from the active calls list.                         |
-| `AnswerQueuedCall(CallLegElement)`       | bool            | Answers a queued call.                                               |
-| `GetAllCalsAndQueues`                    | List<CallElement>| Retrieves and synchronizes all active and queued calls.              |
-
----
-
-### **ConnectionHandler**
-
-**Description**: Manages the WAMP server connection, including reconnection attempts and configuration updates.  
-**Key Features**:
-- Monitors and updates the system connection state.
-
-**Properties**:
-| **Property**       | **Type**   | **Description**                                 |
-|---------------------|------------|-------------------------------------------------|
-| `IsConnected`      | bool       | Indicates whether the system is connected.      |
-| `IsReconnecting`   | bool       | Indicates if the system is attempting to reconnect. |
-| `ParentIpAddress`  | string     | IP address of the parent device.                |
-
-**Methods**:
-| **Method**                       | **Return Type** | **Description**                                                      |
-|-----------------------------------|-----------------|----------------------------------------------------------------------|
-| `#ctor`                          | void            | Initializes the handler with references to events, WAMP client, and configuration. |
-| `HandleConnectionChangeEvent`    | void            | Processes connection status changes.                                |
-| `HandleConfigurationChangeEvent` | void            | Updates WAMP client settings based on configuration changes.        |
-| `OpenConnection`                 | bool            | Opens a new WAMP server connection.                                 |
-| `Reconnect`                      | bool            | Attempts to reconnect to the server.                                |
-
----
-
-### **DatabaseHandler**
-
-**Description**: Synchronizes internal collections with the database.  
-**Key Features**:
-- Provides synchronization between runtime data and persistent storage.
-
-**Methods**:
-| **Method**                       | **Return Type** | **Description**                                                      |
-|-----------------------------------|-----------------|----------------------------------------------------------------------|
-| `#ctor`                          | void            | Initializes the handler with collections, events, and the WAMP client. |
-
----
-
-### **DeviceHandler**
-
-**Description**: Manages device registration, retrieval, and state updates.  
-**Key Features**:
-- Interacts with the WAMP client to manage device-related operations.
-- Tracks device states and handles retrieval tasks.
-
-**Properties**:
-| **Property**                   | **Type**   | **Description**                                    |
-|---------------------------------|------------|----------------------------------------------------|
-| `DeviceRetrievalTimer`         | Timer      | Timer for periodically retrieving registered devices. |
-| `IsExecutingDeviceRetrieval`   | bool       | Indicates if device retrieval is in progress.      |
-| `ParentIpAddress`              | string     | IP address of the parent device.                  |
-
-**Methods**:
-| **Method**                             | **Return Type** | **Description**                                                      |
-|-----------------------------------------|-----------------|----------------------------------------------------------------------|
-| `#ctor`                                | void            | Initializes the handler with references to collections, events, and WAMP client. |
-| `HandleDeviceRegistration`             | void            | Registers a device received from the WAMP client.                   |
-| `RetrieveRegisteredDevices`            | List<Device>    | Fetches registered devices and updates internal collections.         |
-| `HandleDeviceGPIOStatusEvent`          | void            | Routes incoming GPI/GPO change events to the matching device model.  |
-| `SimulateKeyPress(string, string, ...)`| bool            | Simulates a key press on a device.                                   |
-| `InitiateToneTest(string, string)`     | bool            | Starts a tone test on the specified device.                          |
-
----
-
----
-
-### 5. Authors and Acknowledgment
+## 5. Authors and Acknowledgment
 - **Toni Gregov**: Project Lead
 - **WampClient Fork**: Erik Mortensen
 
 ---
 
-### 6. License
-
-
+## 6. License
+Licensed under the [MIT License](https://opensource.org/licenses/MIT).
