@@ -24,7 +24,7 @@
 		<PackageReadmeFile>README.md</PackageReadmeFile>
 		<PackageId>Zenitel.ConnectPro.SDK</PackageId>
 		<!-- NuGet package version. Safe to bump every release. -->
-		<Version>1.2.7</Version>
+		<Version>1.2.8</Version>
 	</PropertyGroup>
 
 	<PropertyGroup>

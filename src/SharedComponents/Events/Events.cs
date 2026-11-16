@@ -266,6 +266,14 @@ namespace ConnectPro
         public EventHandler<AudioMessage> OnAudioMessageRemoved { get; set; }
 
         /// <summary>
+        /// Occurs when the configuration of an existing audio message changes on the server
+        /// (e.g. repetitions, display name, description, duration). The argument is the same
+        /// <see cref="AudioMessage"/> instance already held in the collection, updated in place;
+        /// <see cref="AudioMessage.IsPlaying"/> is preserved. Raised once per changed message.
+        /// </summary>
+        public EventHandler<AudioMessage> OnAudioMessageUpdated { get; set; }
+
+        /// <summary>
         /// Occurs when the call forwarding rules list changes.
         /// </summary>
         public EventHandler OnCallForwardingRulesChange { get; set; }
