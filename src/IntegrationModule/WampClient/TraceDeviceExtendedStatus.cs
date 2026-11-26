@@ -1,6 +1,9 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Threading.Tasks;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using WampSharp.Core.Serialization;
 using WampSharp.V2.Client;
 using WampSharp.V2.Core.Contracts;
@@ -161,13 +164,69 @@ namespace Wamp.Client
                 if (arguments == null || arguments.Length == 0 || arguments[0] == null)
                     return;
 
-                string json = arguments[0].ToString();
-                OnDebugString?.Invoke(this, json);
+                try
+                {
+                    JToken token = arguments[0] as JToken ?? JToken.Parse(arguments[0].ToString());
+                    OnDebugString?.Invoke(this, token.ToString(Formatting.None));
 
-                var deviceStatus = Newtonsoft.Json.JsonConvert.DeserializeObject<wamp_device_extended_status>(json);
+                    wamp_device_extended_status deviceStatus = Parse(token);
 
-                if (deviceStatus != null)
-                    OnDeviceExtendedStatusEvent?.Invoke(this, deviceStatus);
+                    if (deviceStatus != null)
+                        OnDeviceExtendedStatusEvent?.Invoke(this, deviceStatus);
+                }
+                catch (Exception ex)
+                {
+                    OnDebugString?.Invoke(this, "Failed to parse device extended status: " + ex);
+                }
+            }
+
+            /// <summary>
+            /// Converts an extended status payload to <see cref="wamp_device_extended_status"/>, keeping the
+            /// values in the form Connect Pro publishes them.
+            /// </summary>
+            /// <remarks>
+            /// The WAMP transport parses JSON with default reader settings, so ISO 8601 strings arrive as
+            /// local-time <see cref="DateTime"/> values. Deserializing those into string properties would yield
+            /// timestamps with the machine's local offset instead of the UTC text Connect Pro sent. They are
+            /// normalized here to UTC ISO 8601 text. Booleans are written as lowercase "true"/"false".
+            /// </remarks>
+            internal static wamp_device_extended_status Parse(JToken token)
+            {
+                if (!(token is JObject obj))
+                    return null;
+
+                obj = (JObject)obj.DeepClone();
+
+                foreach (JProperty property in obj.Properties())
+                {
+                    if (!(property.Value is JValue value))
+                        continue;
+
+                    switch (value.Type)
+                    {
+                        case JTokenType.Date:
+                            property.Value = FormatUtc(value.Value);
+                            break;
+                        case JTokenType.Boolean:
+                            property.Value = (bool)value.Value ? "true" : "false";
+                            break;
+                    }
+                }
+
+                return obj.ToObject<wamp_device_extended_status>();
+            }
+
+            private static string FormatUtc(object value)
+            {
+                DateTime utc;
+                if (value is DateTimeOffset dto)
+                    utc = dto.UtcDateTime;
+                else if (value is DateTime dt)
+                    utc = dt.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(dt, DateTimeKind.Utc) : dt.ToUniversalTime();
+                else
+                    return Convert.ToString(value, CultureInfo.InvariantCulture);
+
+                return utc.ToString("yyyy-MM-dd'T'HH:mm:ss.FFFFFF", CultureInfo.InvariantCulture) + "+00:00";
             }
 
             public void Event<TMessage>(

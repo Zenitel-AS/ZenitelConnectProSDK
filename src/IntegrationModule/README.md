@@ -26,9 +26,10 @@ A .NET SDK for integrating third-party applications with **Zenitel Connect Pro**
 13. [Event reference](#event-reference)
 14. [Collections reference](#collections-reference)
 15. [Versioning](#versioning)
-16. [What's new in 1.2.8](#whats-new-in-128)
-17. [What's new in 1.2.7](#whats-new-in-127)
-18. [License](#license)
+16. [What's new in 1.2.9](#whats-new-in-129)
+17. [What's new in 1.2.8](#whats-new-in-128)
+18. [What's new in 1.2.7](#whats-new-in-127)
+19. [License](#license)
 
 ---
 
@@ -201,6 +202,9 @@ bool ok = core.DeviceHandler.SimulateKeyPress("1001", "m", "press");
 
 // Start a tone test; the result is reported via Events.OnDeviceTest (ExtendedStatus)
 bool started = core.DeviceHandler.InitiateToneTest("1001", "3");
+
+// Start a button test; the result is also reported via Events.OnDeviceTest (ExtendedStatus)
+bool buttonTestStarted = core.DeviceHandler.InitiateButtonTest("1001");
 ```
 
 ---
@@ -399,7 +403,7 @@ All events are properties of `core.Events` of type `EventHandler` or `EventHandl
 | `OnDeviceCallStateChange` | `Device` | A device's call state changed |
 | `OnDeviceStateChange` | `CallElement` | Device state changed as a result of a call event |
 | `OnGpioEvent` | `WampGpioEventArgs` | A GPI or GPO changed on any device |
-| `OnDeviceTest` | `ExtendedStatus` | Tone test or extended status result |
+| `OnDeviceTest` | `ExtendedStatus` | Tone test, button test or broadcast call result; see `StatusType` |
 | `OnCallEvent` | `CallElement` | Any call event |
 | `OnMakeCallEvent` | `CallElement` | A call made with `PostCall` was set up |
 | `OnActiveCallAdded` / `OnActiveCallRemoved` | `CallElement` / `Device` | A call became active / ended |
@@ -459,6 +463,16 @@ All events are properties of `core.Events` of type `EventHandler` or `EventHandl
 The NuGet package version (for example `1.2.7`) is the release number. The assembly's **`AssemblyVersion` is intentionally fixed at `1.1.0.0`** for the entire 1.1.x–1.2.x line, so integrations compiled against an earlier package keep loading without binding redirects. This matters for hosts that load integrations as plugins. The release number is in `AssemblyFileVersion` and `AssemblyInformationalVersion`.
 
 ---
+
+## What's new in 1.2.9
+
+- **Button test:** new `DeviceHandler.InitiateButtonTest(dirno)` starts a button test on a device (Connect Pro `com.zenitel.system.devices.test.button.post`). The result is reported through `OnDeviceTest`, like a tone test.
+- **Extended status timestamps are now UTC:** `LastPass`, `LastFail` and `LastQueued` on `ExtendedStatus` (and `last_pass`, `last_fail`, `last_queued` on `WampClient.wamp_device_extended_status`) are now passed on exactly as Connect Pro sends them, for example `2024-10-29T15:12:23.70557+00:00`. Before, they were converted to the local time zone of the machine running the SDK, for example `2024-10-29T16:12:23.70557+01:00`. It is the same point in time, but code that compares or displays the text will see a different value.
+- **`ExtendedStatus.IsTestPending`:** new `bool?` with the pending-test flag. `PendingTest` still holds the same value as `"true"` / `"false"`.
+- **Constants for extended status values:** `ExtendedStatusTypes` (`ToneTest`, `ButtonTest`, `BroadcastCall`) and `ExtendedStatusResults` (`Passed`, `Failed`, `Busy`).
+- **`OnDeviceTest` also reports broadcast calls:** this was already the case, but was not documented. Connect Pro publishes a status on every failed broadcast call to a device, but only on the first passed call. Check `StatusType` if you only want test results.
+- **More robust extended status handling:** a malformed extended status payload is now logged instead of throwing inside the WAMP event callback.
+- **Compatibility:** no public API was removed or changed. `AssemblyVersion` stays `1.1.0.0`.
 
 ## What's new in 1.2.8
 

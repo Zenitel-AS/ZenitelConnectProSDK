@@ -149,7 +149,7 @@ namespace Wamp.Client
         /// <summary>Dialing digit 6 in conversation will trigger an open door event.</summary>
         public const string TraceWampSystemOpenDoor = "com.zenitel.system.open_door";
 
-        /// <summary>Subscribe to WAMP to publish est results for tone and button tests. This is only used for documenting wamp subscribe, HTTP GET to this URL does nothing.</summary>
+        /// <summary>Subscribe to WAMP to publish results for tone tests, button tests and broadcast calls. This is only used for documenting wamp subscribe, HTTP GET to this URL does nothing.</summary>
         public const string TraceDeviceExtendedStatus = "com.zenitel.system.device.extended_status";
 
         /// <summary>Send dialling digit from station.</summary>
@@ -186,6 +186,9 @@ namespace Wamp.Client
 
         /// <summary>Start Tone test for Dirno</summary>
         public const string PostWampToneTest = "com.zenitel.system.devices.test.tone.post";
+
+        /// <summary>Start Button test for Dirno</summary>
+        public const string PostWampButtonTest = "com.zenitel.system.devices.test.button.post";
 
 
         /// <summary>

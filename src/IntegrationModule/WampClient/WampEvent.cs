@@ -579,13 +579,13 @@ namespace Wamp.Client
         }
 
         /// <summary>
-        /// Represents the extended status of a WAMP device, including test results for tone and button tests.
+        /// Represents the extended status of a WAMP device: results of tone tests, button tests and broadcast calls.
         /// </summary>
         public class wamp_device_extended_status
         {
             /// <summary>
             /// The current status of the test.
-            /// Possible values: "passed", "failed", or other status indicators.
+            /// Possible values: "passed", "failed" or "busy".
             /// </summary>
             public string current_status { get; set; }
 
@@ -625,13 +625,13 @@ namespace Wamp.Client
 
             /// <summary>
             /// Indicates whether there is a pending test.
-            /// Possible values: "true" or "false".
+            /// Published by Connect Pro as a JSON boolean; normalized to "true" or "false".
             /// </summary>
             public string pending_test { get; set; }
 
             /// <summary>
-            /// The type of test being performed.
-            /// Example: "tonetest".
+            /// The type of status being reported.
+            /// Possible values: "tonetest", "buttontest" or "broadcast_call".
             /// </summary>
             public string status_type { get; set; }
         }

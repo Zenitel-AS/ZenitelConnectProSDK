@@ -224,6 +224,9 @@ var response = await core.CallHandler.PostCall(core.Configuration.OperatorDirNo,
 // Tone test; the result is reported through Events.OnDeviceTest (ExtendedStatus)
 bool started = core.DeviceHandler.InitiateToneTest(selectedDevice.dirno, "3");
 
+// Button test; the result is also reported through Events.OnDeviceTest (ExtendedStatus)
+bool buttonTestStarted = core.DeviceHandler.InitiateButtonTest(selectedDevice.dirno);
+
 // Simulate a key press; edge is "press" or "release"
 bool ok = core.DeviceHandler.SimulateKeyPress(selectedDevice.dirno, "m", "press");
 ```
@@ -427,7 +430,7 @@ All events are properties of `core.Events` of type `EventHandler` or `EventHandl
 | `OnDeviceAdded` / `OnDeviceRemoved` | `Device` | A device registered / unregistered. |
 | `OnDeviceStateChange` | `CallElement` | A call event changed the state of a device. |
 | `OnDeviceCallStateChange` | `Device` | A device's call state changed. |
-| `OnDeviceTest` | `ExtendedStatus` | Result of a tone test. |
+| `OnDeviceTest` | `ExtendedStatus` | Result of a tone test, button test or broadcast call. Check `StatusType` against `ExtendedStatusTypes` and `CurrentStatus` against `ExtendedStatusResults`. |
 | `OnGpioEvent` | `WampGpioEventArgs` | A GPI/GPO state change was received for any device. |
 
 **Calls and queues**
@@ -883,6 +886,7 @@ Retrieves registered devices and routes device events.
 | `GetRegisteredDevices()` | IEnumerable&lt;Device&gt; | Fetches the registered devices without updating the collection. |
 | `SimulateKeyPress(string dirno, string key, string edge)` | bool | Simulates a key press; `edge` is `"press"` or `"release"`. |
 | `InitiateToneTest(string dirno, string toneGroup)` | bool | Starts a tone test. The result is reported through `OnDeviceTest`. |
+| `InitiateButtonTest(string dirno)` | bool | Starts a button test. The result is reported through `OnDeviceTest`. |
 | `IsExecutingDeviceRetrieval` | bool | Whether a device retrieval is in progress. |
 
 ---

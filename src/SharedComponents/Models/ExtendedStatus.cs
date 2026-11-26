@@ -1,16 +1,20 @@
-﻿using Wamp.Client;
+﻿using System;
+using Wamp.Client;
 
 namespace ConnectPro.Models
 {
     /// <summary>
-    /// Represents the extended status of a WAMP device, including test results for tone and button tests.
+    /// Represents the extended status of a WAMP device: results of tone tests, button tests and broadcast calls.
     /// </summary>
-    /// 
+    /// <remarks>
+    /// Connect Pro publishes a broadcast call status on every failed broadcast call to a device, but only on the
+    /// first passed call. Use <see cref="StatusType"/> to tell the kinds of status apart.
+    /// </remarks>
     public class ExtendedStatus
     {
         /// <summary>
         /// The current status of the test.
-        /// Possible values: "passed", "failed", or other status indicators.
+        /// Possible values are listed in <see cref="ExtendedStatusResults"/>: "passed", "failed" or "busy".
         /// </summary>
         public string CurrentStatus { get; set; }
 
@@ -27,6 +31,7 @@ namespace ConnectPro.Models
         /// <summary>
         /// A message detailing test results.
         /// Contains diagnostic information such as silence and tone levels.
+        /// Example: "Test PASSED, silence: -91 tone: -130"
         /// </summary>
         public string ErrorMessage { get; set; }
 
@@ -49,14 +54,20 @@ namespace ConnectPro.Models
         public string LastQueued { get; set; }
 
         /// <summary>
-        /// Indicates whether there is a pending test.
-        /// Possible values: "true" or "false".
+        /// Indicates whether there is a pending test, as text.
+        /// Possible values: "true" or "false". Prefer <see cref="IsTestPending"/>.
         /// </summary>
         public string PendingTest { get; set; }
 
         /// <summary>
-        /// The type of test being performed.
-        /// Example: "tonetest".
+        /// Indicates whether there is a pending test.
+        /// <see langword="null"/> when Connect Pro did not report it.
+        /// </summary>
+        public bool? IsTestPending { get; set; }
+
+        /// <summary>
+        /// The type of status being reported.
+        /// Possible values are listed in <see cref="ExtendedStatusTypes"/>: "tonetest", "buttontest" or "broadcast_call".
         /// </summary>
         public string StatusType { get; set; }
 
@@ -74,7 +85,38 @@ namespace ConnectPro.Models
             LastPass        = wamp_Device_Extended_Status.last_pass;
             LastQueued      = wamp_Device_Extended_Status.last_queued;
             PendingTest     = wamp_Device_Extended_Status.pending_test;
+            IsTestPending   = bool.TryParse(wamp_Device_Extended_Status.pending_test, out bool pending) ? pending : (bool?)null;
             StatusType      = wamp_Device_Extended_Status.status_type;
         }
+    }
+
+    /// <summary>
+    /// Values of <see cref="ExtendedStatus.StatusType"/>.
+    /// </summary>
+    public static class ExtendedStatusTypes
+    {
+        /// <summary>Result of a tone test.</summary>
+        public const string ToneTest = "tonetest";
+
+        /// <summary>Result of a button test.</summary>
+        public const string ButtonTest = "buttontest";
+
+        /// <summary>Result of a broadcast call to the device.</summary>
+        public const string BroadcastCall = "broadcast_call";
+    }
+
+    /// <summary>
+    /// Values of <see cref="ExtendedStatus.CurrentStatus"/>.
+    /// </summary>
+    public static class ExtendedStatusResults
+    {
+        /// <summary>The test passed.</summary>
+        public const string Passed = "passed";
+
+        /// <summary>The test failed.</summary>
+        public const string Failed = "failed";
+
+        /// <summary>The device was busy.</summary>
+        public const string Busy = "busy";
     }
 }
