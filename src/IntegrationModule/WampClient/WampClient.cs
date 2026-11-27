@@ -60,6 +60,17 @@ namespace Wamp.Client
         /// GET api/groups
         public const string GetGroupsList = "com.zenitel.groups";
 
+        /// <summary>Add a member into a broadcast group. Not available on all Zenitel Connect Pro versions.</summary>
+        /// PUT api/group;{group_dirno}/member;{dirno}
+        public const string PutWampGroupMember = "com.zenitel.group.member.put";
+
+        /// <summary>Delete a member (or all members, dirno = "alldirno") from a group. Not available on all Zenitel Connect Pro versions.</summary>
+        /// DELETE api/group;{group_dirno}/member;{dirno}
+        public const string DeleteWampGroupMember = "com.zenitel.group.member.delete";
+
+        /// <summary>WAMP error returned by the router when the called procedure is not registered (feature not supported by the server).</summary>
+        public const string WampErrorNoSuchProcedure = "wamp.error.no_such_procedure";
+
         /// <summary>Get a list of uploaded audio_messages</summary>
         /// GET api/system/audio_messages
         public const string GetAudioMessagesList = "com.zenitel.system.audio_messages";

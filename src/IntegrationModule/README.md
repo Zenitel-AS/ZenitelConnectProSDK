@@ -270,6 +270,37 @@ core.BroadcastingHandler.StopAudioMessage(message);
 
 `PlayAudioMessage` is fire-and-forget. Playback state is reported through `AudioMessage.IsPlaying` and the `OnAudioMessagesChange` event (`sender` is the message, the argument is `true` while playing).
 
+### Group members
+
+> Group member changes need a Zenitel Connect Pro version that supports them. At the time of 1.2.9 they are only in R&D builds. On other versions the methods do not throw; they return `NotSupported = true`.
+
+```csharp
+GroupMembershipResult result = await core.BroadcastingHandler.AddGroupMember("801", "101");
+
+if (result.NotSupported)
+    Console.WriteLine("This Zenitel Connect Pro does not support group member changes.");
+else if (!result.Success)
+    Console.WriteLine(result.Message);           // includes Connect Pro's error_reason when given
+else if (result.Count == 0)
+    Console.WriteLine("101 was already a member of 801.");
+
+await core.BroadcastingHandler.RemoveGroupMember("801", "101");
+await core.BroadcastingHandler.RemoveAllGroupMembers("801");   // same as RemoveGroupMember("801", "alldirno")
+```
+
+| `GroupMembershipResult` | Description |
+|---|---|
+| `Success` | Connect Pro accepted the request. |
+| `NotSupported` | The connected Connect Pro does not have group member changes. `Success` is then false. |
+| `Count` | Add: 1 if added, 0 if already a member. Remove: number of memberships removed. |
+| `Members` | Directory numbers that were added or removed. |
+| `GroupDirno` | Directory number of the group. |
+| `Message` | Describes the outcome, and the reason when it failed. |
+
+The methods never throw. Failures are reported in the result and logged through `OnDebugChanged`, not through `OnExceptionThrown`. After a successful change the groups are re-read, so `core.Collection.Groups` gets the new member list and `OnGroupsListChange` is raised.
+
+The request goes over WAMP (`com.zenitel.group.member.put` / `com.zenitel.group.member.delete`). If WAMP is not connected or does not reply, the SDK uses REST (`PUT` / `DELETE /api/group;{group_dirno}/member;{dirno}`). The low-level calls are `WampClient.PutGroupMember(groupDirno, dirno)` and `WampClient.DeleteGroupMember(groupDirno, dirno)`.
+
 The SDK re-reads the audio message list every 5 seconds. When a message's settings change in Zenitel Connect (for example its repetitions, display name or duration), the existing `AudioMessage` object in `core.Collection.AudioMessages` is updated in place, `IsPlaying` is kept, and `OnAudioMessageUpdated` is raised with that object. `AudioMessage` also raises `PropertyChanged` for each property that changed, so data bindings refresh on their own.
 
 ```csharp
@@ -466,6 +497,7 @@ The NuGet package version (for example `1.2.7`) is the release number. The assem
 
 ## What's new in 1.2.9
 
+- **Group members:** new `BroadcastingHandler.AddGroupMember(groupDirno, dirno)`, `RemoveGroupMember(groupDirno, dirno)` and `RemoveAllGroupMembers(groupDirno)` return a `GroupMembershipResult` and never throw. They need a Connect Pro version that supports group member changes (currently R&D builds only); on other versions the result has `NotSupported = true`. See [Group members](#group-members).
 - **Button test:** new `DeviceHandler.InitiateButtonTest(dirno)` starts a button test on a device (Connect Pro `com.zenitel.system.devices.test.button.post`). The result is reported through `OnDeviceTest`, like a tone test.
 - **Extended status timestamps are now UTC:** `LastPass`, `LastFail` and `LastQueued` on `ExtendedStatus` (and `last_pass`, `last_fail`, `last_queued` on `WampClient.wamp_device_extended_status`) are now passed on exactly as Connect Pro sends them, for example `2024-10-29T15:12:23.70557+00:00`. Before, they were converted to the local time zone of the machine running the SDK, for example `2024-10-29T16:12:23.70557+01:00`. It is the same point in time, but code that compares or displays the text will see a different value.
 - **`ExtendedStatus.IsTestPending`:** new `bool?` with the pending-test flag. `PendingTest` still holds the same value as `"true"` / `"false"`.

@@ -300,6 +300,24 @@ core.BroadcastingHandler.PlayAudioMessage(audioMessage, "1001", "play", 1);
 core.BroadcastingHandler.StopAudioMessage(audioMessage);
 ```
 
+### **Adding and Removing Group Members**
+Requires a Zenitel Connect Pro version that supports group member changes (currently R&D builds only). These methods **never throw**: on a version without the feature, the result has `NotSupported = true`.
+
+```csharp
+var result = await core.BroadcastingHandler.AddGroupMember("801", "101");
+if (result.NotSupported)
+    Console.WriteLine("Group member changes are not supported by this Zenitel Connect Pro.");
+else if (result.Success)
+    Console.WriteLine(result.Count == 1 ? "Member added." : "Already a member.");
+else
+    Console.WriteLine(result.Message);
+
+await core.BroadcastingHandler.RemoveGroupMember("801", "101");
+await core.BroadcastingHandler.RemoveAllGroupMembers("801");
+```
+
+After a successful change the groups list is refreshed and `OnGroupsListChange` is raised.
+
 ✅ Broadcasting is **asynchronous** and allows **group-based messaging**.
 
 ---
@@ -377,7 +395,7 @@ catch (Exception ex)
 | **DeviceHandler**        | Device registration, control, and retrieval| `RetrieveRegisteredDevices()`, `SimulateKeyPress()`, `InitiateToneTest()`, `InitiateButtonTest()` |
 | **CallHandler**          | Call operations (initiate, answer, end)    | `PostCall()`, `DeleteCall()`, `GetAllCals()` |
 | **AudioEventHandler**    | Real-time audio event detection            | `AudioEventDetected`, `DataReceived` |
-| **BroadcastingHandler**  | Group messaging & PA announcements         | `RetrieveGroups()`, `PlayAudioMessage()`, `StopAudioMessage()` |
+| **BroadcastingHandler**  | Group messaging & PA announcements         | `RetrieveGroups()`, `PlayAudioMessage()`, `StopAudioMessage()`, `AddGroupMember()`, `RemoveGroupMember()` |
 | **AccessControlHandler** | Security & door access control             | `OpenDoor()` |
 | **Logging & Debugging**  | Centralized error handling                 | `EnableLogging`, `OnExceptionThrown` |
 
