@@ -4,6 +4,7 @@
 
 - **NuGet package:** [`Zenitel.ConnectPro.SDK`](https://www.nuget.org/packages/Zenitel.ConnectPro.SDK)
 - **SDK documentation:** [src/IntegrationModule/README.md](src/IntegrationModule/README.md). This is the same README shipped with the NuGet package and covers installation, quick start, every feature area, and the event and collection reference.
+- **Release notes:** [CHANGELOG.md](CHANGELOG.md) lists the changes in every package version.
 
 ```bash
 dotnet add package Zenitel.ConnectPro.SDK
@@ -21,7 +22,9 @@ dotnet add package Zenitel.ConnectPro.SDK
 | `Example/Zenitel Connect Pro Operator.Desktop` | Desktop head for the example app. |
 | `Example/Zenitel Connect Pro Operator.Android` | Android head for the example app. |
 | `Zenitel Connect Pro Operator.iOS` | iOS head for the example app. |
-| `ZenitelConnectProSDK.sln` | Solution containing all of the above. |
+| `tests/IntegrationModule.Tests` | xUnit tests for the SDK (`net9.0`). |
+| `CHANGELOG.md` | Release notes per package version. |
+| `ZenitelConnectProSDK.sln` | Solution containing the SDK and the example app. |
 
 ---
 
@@ -36,6 +39,16 @@ dotnet build src/IntegrationModule/IntegrationModule.csproj -c Release
 ```
 
 The SDK targets both `netstandard2.1` and `net48` in a single build. Output goes to `src/IntegrationModule/bin/<Configuration>/<framework>/Zenitel.ConnectPro.SDK.dll`, and a `.nupkg` is generated on every build.
+
+### Tests
+
+Requires the .NET 9 SDK or later.
+
+```bash
+dotnet test tests/IntegrationModule.Tests/IntegrationModule.Tests.csproj
+```
+
+The tests run without a Zenitel Connect Pro server.
 
 ### Example operator app
 
@@ -61,12 +74,32 @@ The package version is set by `<Version>` in `src/IntegrationModule/IntegrationM
 
 ```powershell
 src\IntegrationModule\PackCommand.ps1                       # release: version from the csproj
-src\IntegrationModule\PackCommand.ps1 -Version 1.2.8-test1  # local test build
+src\IntegrationModule\PackCommand.ps1 -Version 1.2.9-test1  # local test build
 ```
 
 Always give test builds a prerelease suffix, so they never clash with a released version in the NuGet cache. The package is built from the csproj; `IntegrationModule.nuspec` is only a manual fallback for `nuget.exe`.
 
 **Do not change `AssemblyVersion`.** It is fixed at `1.1.0.0` in `src/IntegrationModule/Properties/AssemblyInfo.cs` to keep binary compatibility with existing integrations. Only bump `<Version>` in the csproj and `AssemblyFileVersion` / `AssemblyInformationalVersion` in `AssemblyInfo.cs`. That file explains why.
+
+### Release checklist
+
+1. On a branch named after the version (for example `1.2.9`), bump the version in the csproj, `AssemblyInfo.cs` (file and informational versions only) and `IntegrationModule.nuspec`.
+2. Add the release to `CHANGELOG.md` and the "What's new" section of `src/IntegrationModule/README.md`.
+3. Run the tests, then build the package with `PackCommand.ps1`.
+4. Merge the branch into `master` and tag the merge commit with the version:
+
+   ```powershell
+   git tag -a v1.2.9 -m "Zenitel.ConnectPro.SDK 1.2.9"
+   git push origin master v1.2.9
+   ```
+
+5. Push the package to nuget.org:
+
+   ```powershell
+   dotnet nuget push src\IntegrationModule\nupkgs\Zenitel.ConnectPro.SDK.1.2.9.nupkg --api-key <YOUR_NUGET_KEY> --source https://api.nuget.org/v3/index.json
+   ```
+
+   nuget.org never accepts the same version twice; a published version can only be unlisted. Make sure the package is final before pushing.
 
 ---
 
