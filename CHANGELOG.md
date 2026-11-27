@@ -14,6 +14,10 @@ All notable changes to `Zenitel.ConnectPro.SDK` are listed here. `AssemblyVersio
 - Extended status timestamps (`LastPass`, `LastFail`, `LastQueued`, and the matching `wamp_device_extended_status` fields) are now passed on in UTC exactly as Connect Pro sends them, for example `2024-10-29T15:12:23.70557+00:00`. Before, they were converted to the local time zone of the machine running the SDK. The point in time is the same, but the text differs.
 - A malformed extended status payload is now logged through `OnChildLogString` instead of throwing inside the WAMP event callback.
 
+### Fixed
+- Calls from a caller that is not a registered device, for example a SIP trunk caller such as `4242@01`, now update the called device's `CallState` (ringing, in call, back to reachable) and raise `OnDeviceStateChange`. Before, these call events were ignored. (ZEN-3281)
+- These calls no longer raise `InvalidOperationException: Object with dirno ... not found` through `OnExceptionThrown` on every call event. A call log entry is now written for them, with the caller's directory number as `DeviceName` and `External` as `Location`.
+
 ### Documentation
 - `OnDeviceTest` is documented as reporting tone tests, button tests and broadcast calls. Connect Pro publishes a broadcast call status on every failed broadcast call to a device, but only on the first passed call.
 - Documented all possible `current_status` (`passed`, `failed`, `busy`) and `status_type` (`tonetest`, `buttontest`, `broadcast_call`) values.
