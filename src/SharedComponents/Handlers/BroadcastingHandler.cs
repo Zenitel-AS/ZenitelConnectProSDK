@@ -347,6 +347,203 @@ namespace ConnectPro.Handlers
             }
         }
 
+        #region Group Members
+
+        /// <summary>Value of <c>dirno</c> that removes every member of a group.</summary>
+        public const string AllGroupMembers = "alldirno";
+
+        /// <summary>
+        /// Adds a member to a broadcast group.
+        /// <para>
+        /// Requires a Zenitel Connect Pro version that supports group member changes. On older versions
+        /// the call does not throw: it returns a result with <see cref="GroupMembershipResult.NotSupported"/> set.
+        /// This method never throws.
+        /// </para>
+        /// </summary>
+        /// <param name="groupDirno">Directory number of the group, for example "801".</param>
+        /// <param name="dirno">Directory number of the new member, for example "101".</param>
+        /// <returns>The outcome. <see cref="GroupMembershipResult.Count"/> is 1 if the member was added and 0 if it was already a member.</returns>
+        public Task<GroupMembershipResult> AddGroupMember(string groupDirno, string dirno)
+        {
+            return ChangeGroupMembershipAsync(groupDirno, dirno, add: true);
+        }
+
+        /// <summary>
+        /// Removes a member from a group.
+        /// <para>
+        /// Requires a Zenitel Connect Pro version that supports group member changes. On older versions
+        /// the call does not throw: it returns a result with <see cref="GroupMembershipResult.NotSupported"/> set.
+        /// This method never throws.
+        /// </para>
+        /// </summary>
+        /// <param name="groupDirno">Directory number of the group, for example "801".</param>
+        /// <param name="dirno">Directory number of the member to remove, or <see cref="AllGroupMembers"/> to remove all members.</param>
+        /// <returns>The outcome. <see cref="GroupMembershipResult.Count"/> is the number of memberships removed.</returns>
+        public Task<GroupMembershipResult> RemoveGroupMember(string groupDirno, string dirno)
+        {
+            return ChangeGroupMembershipAsync(groupDirno, dirno, add: false);
+        }
+
+        /// <summary>
+        /// Removes all members from a group. Same as <see cref="RemoveGroupMember"/> with <see cref="AllGroupMembers"/>.
+        /// This method never throws.
+        /// </summary>
+        /// <param name="groupDirno">Directory number of the group, for example "801".</param>
+        /// <returns>The outcome. <see cref="GroupMembershipResult.Count"/> is the number of memberships removed.</returns>
+        public Task<GroupMembershipResult> RemoveAllGroupMembers(string groupDirno)
+        {
+            return ChangeGroupMembershipAsync(groupDirno, AllGroupMembers, add: false);
+        }
+
+        private async Task<GroupMembershipResult> ChangeGroupMembershipAsync(string groupDirno, string dirno, bool add)
+        {
+            string operation = add ? "AddGroupMember" : "RemoveGroupMember";
+            var result = new GroupMembershipResult { GroupDirno = groupDirno };
+
+            try
+            {
+                if (_disposed)
+                {
+                    result.Message = operation + " failed: handler is disposed.";
+                    return result;
+                }
+
+                if (string.IsNullOrWhiteSpace(groupDirno) || string.IsNullOrWhiteSpace(dirno))
+                {
+                    result.Message = operation + " failed: group dirno and member dirno are required.";
+                    return result;
+                }
+
+                groupDirno = groupDirno.Trim();
+                dirno = dirno.Trim();
+
+                // WAMP first. The WAMP call blocks while it waits for the reply, so keep it off the caller's thread.
+                WampClient.wamp_group_member_response wampResult = null;
+                if (_wamp != null && _wamp.IsConnected)
+                {
+                    wampResult = await Task.Run(() => add
+                        ? _wamp.PutGroupMember(groupDirno, dirno)
+                        : _wamp.DeleteGroupMember(groupDirno, dirno)).ConfigureAwait(false);
+                }
+
+                if (wampResult != null && wampResult.WampResponse != WampClient.ResponseType.WampNoResponce)
+                {
+                    result.Success = wampResult.WampResponse == WampClient.ResponseType.WampRequestSucceeded;
+                    result.NotSupported = wampResult.NotSupported;
+                    result.Count = wampResult.Count;
+                    result.Members = wampResult.Members ?? new List<string>();
+                    result.GroupDirno = string.IsNullOrEmpty(wampResult.Group) ? groupDirno : wampResult.Group;
+                    result.Message = wampResult.CompletionText;
+                }
+                else
+                {
+                    // No WAMP connection or no WAMP reply: fall back to REST.
+                    await ChangeGroupMembershipViaRestAsync(result, groupDirno, dirno, add, operation).ConfigureAwait(false);
+                }
+
+                _events.OnDebugChanged?.Invoke(this, (result.Message, null));
+
+                if (result.Success)
+                    await RetrieveGroups().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                result.Success = false;
+                result.Message = operation + " failed: " + ex.Message;
+                _events?.OnDebugChanged?.Invoke(this, (result.Message, ex));
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// REST response model for PUT / DELETE /api/group;{group_dirno}/member;{dirno}.
+        /// </summary>
+        private class RestGroupMemberResponse
+        {
+            [JsonProperty("added_cnt")]
+            public int? AddedCount { get; set; }
+
+            [JsonProperty("added")]
+            public string[] Added { get; set; }
+
+            [JsonProperty("delete_cnt")]
+            public int? DeleteCount { get; set; }
+
+            [JsonProperty("deleted")]
+            public string[] Deleted { get; set; }
+
+            [JsonProperty("group")]
+            public string Group { get; set; }
+        }
+
+        private async Task ChangeGroupMembershipViaRestAsync(GroupMembershipResult result, string groupDirno, string dirno, bool add, string operation)
+        {
+            if (_rest == null)
+            {
+                result.Message = operation + " failed: not connected.";
+                return;
+            }
+
+            string endpoint = "/api/group;group_dirno=" + Uri.EscapeDataString(groupDirno)
+                            + "/member;dirno=" + Uri.EscapeDataString(dirno);
+
+            try
+            {
+                string response = add
+                    ? await _rest.PutAsync(endpoint, null).ConfigureAwait(false)
+                    : await _rest.DeleteAsync(endpoint).ConfigureAwait(false);
+
+                result.Success = true;
+                result.Message = operation + " successfully completed.";
+
+                if (!string.IsNullOrWhiteSpace(response))
+                {
+                    try
+                    {
+                        var parsed = JsonConvert.DeserializeObject<RestGroupMemberResponse>(response);
+                        if (parsed != null)
+                        {
+                            result.Count = (add ? parsed.AddedCount : parsed.DeleteCount) ?? 0;
+                            result.Members = (add ? parsed.Added : parsed.Deleted)?.ToList() ?? new List<string>();
+                            if (!string.IsNullOrEmpty(parsed.Group))
+                                result.GroupDirno = parsed.Group;
+                        }
+                    }
+                    catch (JsonException)
+                    {
+                        // Unexpected body: the request itself succeeded.
+                    }
+                }
+            }
+            catch (System.Net.WebException wex) when (wex.Response is System.Net.HttpWebResponse http)
+            {
+                string body = ReadResponseBody(http);
+                int status = (int)http.StatusCode;
+
+                // 404 / 405 / 501: this Connect Pro version does not have the endpoint.
+                result.NotSupported = status == 404 || status == 405 || status == 501;
+                result.Message = result.NotSupported
+                    ? operation + " is not supported by the connected Zenitel Connect Pro (HTTP " + status + ")."
+                    : operation + " failed: HTTP " + status + (string.IsNullOrEmpty(body) ? string.Empty : " " + body);
+            }
+        }
+
+        private static string ReadResponseBody(System.Net.HttpWebResponse response)
+        {
+            try
+            {
+                using (var reader = new System.IO.StreamReader(response.GetResponseStream()))
+                    return reader.ReadToEnd();
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        #endregion
+
         /// <summary>
         /// Retrieves audio messages from the server and updates the audio messages collection.
         /// </summary>

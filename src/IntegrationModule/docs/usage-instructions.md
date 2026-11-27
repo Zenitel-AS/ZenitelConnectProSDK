@@ -146,6 +146,42 @@ Console.WriteLine(testSuccess ? "Tone test successful" : "Tone test failed");
 - **`dirno`** → The directory number (Dirno) of the target device.
 - **`toneGroup`** → The tone group to be tested (e.g., `"1"`, `"2"`, `"3"` for different tone sets).
 
+---
+
+### **Initiating a Button Test**  
+The `InitiateButtonTest` method starts a button test on a specified device. The result is reported through `Events.OnDeviceTest` as an `ExtendedStatus`.
+
+```csharp
+bool started = core.DeviceHandler.InitiateButtonTest("1001");
+Console.WriteLine(started ? "Button test started" : "Button test request failed");
+```
+
+#### **Parameters:**
+- **`dirno`** → The directory number (Dirno) of the target device.
+
+---
+
+### **Handling Test Results**  
+Tone test, button test and broadcast call results all arrive through `Events.OnDeviceTest`. Use `StatusType` to tell them apart.
+
+```csharp
+core.Events.OnDeviceTest += (sender, status) =>
+{
+    if (status.StatusType != ExtendedStatusTypes.ButtonTest)
+        return;
+
+    bool passed = status.CurrentStatus == ExtendedStatusResults.Passed;
+    Console.WriteLine($"{status.Dirno}: {status.CurrentStatus} (pending: {status.IsTestPending}) {status.ErrorMessage}");
+};
+```
+
+- **`StatusType`** → `"tonetest"`, `"buttontest"` or `"broadcast_call"` (`ExtendedStatusTypes`).
+- **`CurrentStatus`** → `"passed"`, `"failed"` or `"busy"` (`ExtendedStatusResults`).
+- **`IsTestPending`** → whether a test is still pending (`PendingTest` holds the same value as `"true"`/`"false"`).
+- **`LastPass` / `LastFail` / `LastQueued`** → ISO 8601 timestamps in UTC.
+
+Connect Pro publishes a broadcast call status on every failed broadcast call to a device, but only on the first passed call.
+
 ✅ **Ensures that audio functionality is working correctly before deployment.**  
 ✅ **Useful for remote troubleshooting of intercom devices.**  
 
@@ -264,6 +300,24 @@ core.BroadcastingHandler.PlayAudioMessage(audioMessage, "1001", "play", 1);
 core.BroadcastingHandler.StopAudioMessage(audioMessage);
 ```
 
+### **Adding and Removing Group Members**
+Requires a Zenitel Connect Pro version that supports group member changes (currently R&D builds only). These methods **never throw**: on a version without the feature, the result has `NotSupported = true`.
+
+```csharp
+var result = await core.BroadcastingHandler.AddGroupMember("801", "101");
+if (result.NotSupported)
+    Console.WriteLine("Group member changes are not supported by this Zenitel Connect Pro.");
+else if (result.Success)
+    Console.WriteLine(result.Count == 1 ? "Member added." : "Already a member.");
+else
+    Console.WriteLine(result.Message);
+
+await core.BroadcastingHandler.RemoveGroupMember("801", "101");
+await core.BroadcastingHandler.RemoveAllGroupMembers("801");
+```
+
+After a successful change the groups list is refreshed and `OnGroupsListChange` is raised.
+
 ✅ Broadcasting is **asynchronous** and allows **group-based messaging**.
 
 ---
@@ -338,10 +392,10 @@ catch (Exception ex)
 | Handler                  | Functionality                                | Key Methods |
 |--------------------------|--------------------------------------------|-------------|
 | **ConnectionHandler**    | Connection lifecycle management            | `OpenConnection()`, `Recconect()` |
-| **DeviceHandler**        | Device registration, control, and retrieval| `RetrieveRegisteredDevices()`, `SimulateKeyPress()`, `InitiateToneTest()` |
+| **DeviceHandler**        | Device registration, control, and retrieval| `RetrieveRegisteredDevices()`, `SimulateKeyPress()`, `InitiateToneTest()`, `InitiateButtonTest()` |
 | **CallHandler**          | Call operations (initiate, answer, end)    | `PostCall()`, `DeleteCall()`, `GetAllCals()` |
 | **AudioEventHandler**    | Real-time audio event detection            | `AudioEventDetected`, `DataReceived` |
-| **BroadcastingHandler**  | Group messaging & PA announcements         | `RetrieveGroups()`, `PlayAudioMessage()`, `StopAudioMessage()` |
+| **BroadcastingHandler**  | Group messaging & PA announcements         | `RetrieveGroups()`, `PlayAudioMessage()`, `StopAudioMessage()`, `AddGroupMember()`, `RemoveGroupMember()` |
 | **AccessControlHandler** | Security & door access control             | `OpenDoor()` |
 | **Logging & Debugging**  | Centralized error handling                 | `EnableLogging`, `OnExceptionThrown` |
 

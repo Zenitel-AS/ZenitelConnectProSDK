@@ -224,6 +224,9 @@ var response = await core.CallHandler.PostCall(core.Configuration.OperatorDirNo,
 // Tone test; the result is reported through Events.OnDeviceTest (ExtendedStatus)
 bool started = core.DeviceHandler.InitiateToneTest(selectedDevice.dirno, "3");
 
+// Button test; the result is also reported through Events.OnDeviceTest (ExtendedStatus)
+bool buttonTestStarted = core.DeviceHandler.InitiateButtonTest(selectedDevice.dirno);
+
 // Simulate a key press; edge is "press" or "release"
 bool ok = core.DeviceHandler.SimulateKeyPress(selectedDevice.dirno, "m", "press");
 ```
@@ -281,6 +284,26 @@ core.BroadcastingHandler.PlayAudioMessage(audioMessage, targetGroup.Dirno, "setu
 ```
 
 `PlayAudioMessage` returns immediately. Playback state is reported through `AudioMessage.IsPlaying` and `OnAudioMessagesChange` (sender is the message, the argument is `true` while playing).
+
+##### Add and Remove Group Members
+Needs a Zenitel Connect Pro version that supports group member changes (at the time of 1.2.9, R&D builds only). The methods never throw; on a version without the feature they return `NotSupported = true`.
+
+```csharp
+var result = await core.BroadcastingHandler.AddGroupMember(targetGroup.Dirno, "101");
+if (result.NotSupported)
+{
+    // Hide or disable group member editing for this Connect Pro
+}
+else if (!result.Success)
+{
+    Console.WriteLine(result.Message);
+}
+
+await core.BroadcastingHandler.RemoveGroupMember(targetGroup.Dirno, "101");
+await core.BroadcastingHandler.RemoveAllGroupMembers(targetGroup.Dirno);
+```
+
+`Count` is 1 if the member was added and 0 if it was already a member; for a remove it is the number of memberships removed. After a successful change `Collection.Groups` is refreshed and `OnGroupsListChange` is raised.
 
 ##### Stop an Audio Message
 ```csharp
@@ -427,7 +450,7 @@ All events are properties of `core.Events` of type `EventHandler` or `EventHandl
 | `OnDeviceAdded` / `OnDeviceRemoved` | `Device` | A device registered / unregistered. |
 | `OnDeviceStateChange` | `CallElement` | A call event changed the state of a device. |
 | `OnDeviceCallStateChange` | `Device` | A device's call state changed. |
-| `OnDeviceTest` | `ExtendedStatus` | Result of a tone test. |
+| `OnDeviceTest` | `ExtendedStatus` | Result of a tone test, button test or broadcast call. Check `StatusType` against `ExtendedStatusTypes` and `CurrentStatus` against `ExtendedStatusResults`. |
 | `OnGpioEvent` | `WampGpioEventArgs` | A GPI/GPO state change was received for any device. |
 
 **Calls and queues**
@@ -823,6 +846,9 @@ Manages groups and audio messages, and plays and stops audio messages.
 |---|---|---|
 | `RetrieveGroups()` | Task | Fetches groups (members from REST) and reconciles `Collection.Groups`. Also runs every 5 seconds while connected. |
 | `GetGroups()` | IEnumerable&lt;Group&gt; | Fetches groups from the server without updating the collection. |
+| `AddGroupMember(string groupDirno, string dirno)` | Task&lt;GroupMembershipResult&gt; | Adds a member to a group. `Count` is 1 if added, 0 if already a member. Never throws; `NotSupported` is true on Connect Pro versions without group member changes. |
+| `RemoveGroupMember(string groupDirno, string dirno)` | Task&lt;GroupMembershipResult&gt; | Removes a member from a group (`dirno = "alldirno"` removes all). `Count` is the number removed. Never throws; see `NotSupported`. |
+| `RemoveAllGroupMembers(string groupDirno)` | Task&lt;GroupMembershipResult&gt; | Removes all members from a group. Never throws; see `NotSupported`. |
 | `RetrieveAudioMessages()` | Task | Fetches audio messages and reconciles `Collection.AudioMessages`: raises `OnAudioMessageAdded` / `OnAudioMessageRemoved`, and updates changed messages in place with `OnAudioMessageUpdated`. Also runs every 5 seconds while connected. |
 | `GetAudioMessages()` | AudioMessageWrapper | Fetches audio messages from the server without updating the collection. |
 | `PlayAudioMessage(AudioMessage audioMessage, string groupDirno, string action, int repeatCount)` | void | Plays the message to a group. `repeatCount` is the number of plays; `0` repeats until stopped. Returns immediately. |
@@ -883,6 +909,7 @@ Retrieves registered devices and routes device events.
 | `GetRegisteredDevices()` | IEnumerable&lt;Device&gt; | Fetches the registered devices without updating the collection. |
 | `SimulateKeyPress(string dirno, string key, string edge)` | bool | Simulates a key press; `edge` is `"press"` or `"release"`. |
 | `InitiateToneTest(string dirno, string toneGroup)` | bool | Starts a tone test. The result is reported through `OnDeviceTest`. |
+| `InitiateButtonTest(string dirno)` | bool | Starts a button test. The result is reported through `OnDeviceTest`. |
 | `IsExecutingDeviceRetrieval` | bool | Whether a device retrieval is in progress. |
 
 ---

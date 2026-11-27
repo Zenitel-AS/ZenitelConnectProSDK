@@ -70,11 +70,16 @@ namespace ConnectPro.Debug
         /// Falls back to audio messages, groups, and queued calls if no registered device matches.
         /// </summary>
         /// <param name="dirno">Directory number of the device.</param>
-        /// <returns>The matching <see cref="Device"/> object, or a placeholder device for non-device directory numbers.</returns>
-        /// <exception cref="InvalidOperationException">Thrown if the directory number is not found in any collection.</exception>
+        /// <returns>The matching object, or <see langword="null"/> if the directory number is not found in any collection
+        /// (for example an external caller on a SIP trunk).</returns>
 
         private object GetObjectByDirno(string dirno)
         {
+            if (string.IsNullOrEmpty(dirno))
+            {
+                return null;
+            }
+
             if (_deviceLookup.TryGetValue(dirno, out var device))
             {
                 return device;
@@ -98,7 +103,7 @@ namespace ConnectPro.Debug
                 return queueEntry;
             }
 
-            throw new InvalidOperationException($"Object with dirno {dirno} not found.");
+            return null;
         }
 
         #endregion
@@ -165,7 +170,7 @@ namespace ConnectPro.Debug
         /// <summary>
         /// Populates a <see cref="CallLog"/> entry with relevant details.
         /// </summary>
-        /// <param name="senderObject">The originating object (Device, AudioMessage, Group, or CallLegElement).</param>
+        /// <param name="senderObject">The originating object (Device, AudioMessage, Group, or CallLegElement), or <see langword="null"/> for an external caller.</param>
         /// <param name="fromDirno">The directory number of the sender.</param>
         /// <param name="toDirno">The directory number of the receiver.</param>
         /// <param name="answeredByDirno">The directory number of the device that answered the call.</param>
@@ -176,7 +181,7 @@ namespace ConnectPro.Debug
 
         private CallLog PopulateLogEntry(object senderObject, string fromDirno, string toDirno, string answeredByDirno, string callType, string state, string reason)
         {
-            ResolveNameAndLocation(senderObject, out string deviceName, out string location);
+            ResolveNameAndLocation(senderObject, fromDirno, out string deviceName, out string location);
 
             return new CallLog
             {
@@ -197,13 +202,18 @@ namespace ConnectPro.Debug
         /// Resolves the display name and location from the sender object based on its type.
         /// </summary>
         /// <param name="senderObject">The sender object.</param>
+        /// <param name="dirno">The directory number of the sender, used as the name when the sender is not known to the SDK.</param>
         /// <param name="name">The resolved display name.</param>
         /// <param name="location">The resolved location.</param>
 
-        private void ResolveNameAndLocation(object senderObject, out string name, out string location)
+        private void ResolveNameAndLocation(object senderObject, string dirno, out string name, out string location)
         {
             switch (senderObject)
             {
+                case null:
+                    name = string.IsNullOrEmpty(dirno) ? "Unknown Device" : dirno;
+                    location = "External";
+                    break;
                 case Device device:
                     name = device.name ?? "Unknown Device";
                     location = device.location ?? "Unknown Location";

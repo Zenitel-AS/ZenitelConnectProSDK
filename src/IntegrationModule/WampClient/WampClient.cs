@@ -60,6 +60,17 @@ namespace Wamp.Client
         /// GET api/groups
         public const string GetGroupsList = "com.zenitel.groups";
 
+        /// <summary>Add a member into a broadcast group. Not available on all Zenitel Connect Pro versions.</summary>
+        /// PUT api/group;{group_dirno}/member;{dirno}
+        public const string PutWampGroupMember = "com.zenitel.group.member.put";
+
+        /// <summary>Delete a member (or all members, dirno = "alldirno") from a group. Not available on all Zenitel Connect Pro versions.</summary>
+        /// DELETE api/group;{group_dirno}/member;{dirno}
+        public const string DeleteWampGroupMember = "com.zenitel.group.member.delete";
+
+        /// <summary>WAMP error returned by the router when the called procedure is not registered (feature not supported by the server).</summary>
+        public const string WampErrorNoSuchProcedure = "wamp.error.no_such_procedure";
+
         /// <summary>Get a list of uploaded audio_messages</summary>
         /// GET api/system/audio_messages
         public const string GetAudioMessagesList = "com.zenitel.system.audio_messages";
@@ -149,7 +160,7 @@ namespace Wamp.Client
         /// <summary>Dialing digit 6 in conversation will trigger an open door event.</summary>
         public const string TraceWampSystemOpenDoor = "com.zenitel.system.open_door";
 
-        /// <summary>Subscribe to WAMP to publish est results for tone and button tests. This is only used for documenting wamp subscribe, HTTP GET to this URL does nothing.</summary>
+        /// <summary>Subscribe to WAMP to publish results for tone tests, button tests and broadcast calls. This is only used for documenting wamp subscribe, HTTP GET to this URL does nothing.</summary>
         public const string TraceDeviceExtendedStatus = "com.zenitel.system.device.extended_status";
 
         /// <summary>Send dialling digit from station.</summary>
@@ -186,6 +197,9 @@ namespace Wamp.Client
 
         /// <summary>Start Tone test for Dirno</summary>
         public const string PostWampToneTest = "com.zenitel.system.devices.test.tone.post";
+
+        /// <summary>Start Button test for Dirno</summary>
+        public const string PostWampButtonTest = "com.zenitel.system.devices.test.button.post";
 
 
         /// <summary>

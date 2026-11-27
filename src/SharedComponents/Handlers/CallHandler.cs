@@ -213,60 +213,68 @@ namespace ConnectPro.Handlers
             if (this.IsHandlingCallStatusChange == false)
             {
                 this.IsHandlingCallStatusChange = true;
-                Device device;
+                try
+                {
+                    if (_collections.RegisteredDevices.Count == 0)
+                        return;
 
-                if (_collections.RegisteredDevices.Count == 0)
+                    // The caller may not be a registered device (for example a SIP trunk caller such as "4242@01").
+                    // The device is only needed for the active call list; the state change is raised regardless.
+                    Device device = ResolveCallDevice(callElement);
+
+                    switch (callElement.CallState)
+                    {
+                        case CallState.in_call:
+                            if (device != null && (callElement.ToDirnoCurrent == _configuration.OperatorDirNo || callElement.FromDirno == _configuration.OperatorDirNo))
+                                Task.Run(async () => await AddToActiveCalls(device));
+                            _events.OnDeviceStateChange?.Invoke(this, callElement);
+                            _events.OnActiveVideoFeedChange?.Invoke(this, EventArgs.Empty);
+                            break;
+                        case CallState.ended:
+                            Device activeDevice = _collections.ActiveCalls.Find(ac =>
+                                            ac.dirno == callElement.FromDirno
+                                            || ac.dirno == callElement.ToDirno);
+
+                            if (activeDevice != null)
+                            {
+                                RemoveFromActiveCall(activeDevice);
+                            }
+                            _events.OnDeviceStateChange?.Invoke(this, callElement);
+                            _events.OnActiveVideoFeedChange?.Invoke(this, EventArgs.Empty);
+                            break;
+                        case CallState.queued:
+                        case CallState.ringing:
+                            _events.OnDeviceStateChange?.Invoke(this, callElement);
+                            _events.OnActiveVideoFeedChange?.Invoke(this, EventArgs.Empty);
+                            break;
+                        default:
+                            this.IsHandlingCallStatusChange = false;
+                            _events.OnDeviceStateChange?.Invoke(this, callElement);
+                            break;
+                    }
+                }
+                finally
                 {
                     this.IsHandlingCallStatusChange = false;
-                    return;
-                }
-
-                if (callElement.FromDirno == _configuration.OperatorDirNo)
-                    device = _collections.RegisteredDevices.FirstOrDefault(rd => rd.dirno == callElement.ToDirno);
-                else
-                    device = _collections.RegisteredDevices.FirstOrDefault(rd => rd.dirno == callElement.FromDirno);
-
-                if (device == null)
-                {
-                    this.IsHandlingCallStatusChange = false;
-                    return;
-                }
-
-                switch (callElement.CallState)
-                {
-                    case CallState.in_call:
-                        if (callElement.ToDirnoCurrent == _configuration.OperatorDirNo || callElement.FromDirno == _configuration.OperatorDirNo)
-                            Task.Run(async () => await AddToActiveCalls(device));
-                        _events.OnDeviceStateChange?.Invoke(this, callElement);
-                        _events.OnActiveVideoFeedChange?.Invoke(this, EventArgs.Empty);
-                        this.IsHandlingCallStatusChange = false;
-                        break;
-                    case CallState.ended:
-                        Device activeDevice = _collections.ActiveCalls.Find(ac =>
-                                        ac.dirno == callElement.FromDirno
-                                        || ac.dirno == callElement.ToDirno);
-
-                        if (activeDevice != null)
-                        {
-                            RemoveFromActiveCall(activeDevice);
-                        }
-                        _events.OnDeviceStateChange?.Invoke(this, callElement);
-                        _events.OnActiveVideoFeedChange?.Invoke(this, EventArgs.Empty);
-                        this.IsHandlingCallStatusChange = false;
-
-                        break;
-                    case CallState.queued:
-                    case CallState.ringing:
-                        _events.OnDeviceStateChange?.Invoke(this, callElement);
-                        _events.OnActiveVideoFeedChange?.Invoke(this, EventArgs.Empty);
-                        this.IsHandlingCallStatusChange = false;
-                        break;
-                    default:
-                        this.IsHandlingCallStatusChange = false;
-                        _events.OnDeviceStateChange?.Invoke(this, callElement);
-                        break;
                 }
             }
+        }
+
+        /// <summary>
+        /// Resolves the registered device a call event refers to: the called device for calls made by the operator,
+        /// otherwise the caller, the current called device or the called device, in that order.
+        /// </summary>
+        /// <param name="callElement">The call element.</param>
+        /// <returns>The matching registered device, or <see langword="null"/> if none of the call's directory numbers is registered.</returns>
+
+        private Device ResolveCallDevice(CallElement callElement)
+        {
+            if (callElement.FromDirno == _configuration.OperatorDirNo)
+                return _collections.RegisteredDevices.FirstOrDefault(rd => rd.dirno == callElement.ToDirno);
+
+            return _collections.RegisteredDevices.FirstOrDefault(rd => rd.dirno == callElement.FromDirno)
+                ?? _collections.RegisteredDevices.FirstOrDefault(rd => rd.dirno == callElement.ToDirnoCurrent)
+                ?? _collections.RegisteredDevices.FirstOrDefault(rd => rd.dirno == callElement.ToDirno);
         }
 
         /// <summary>

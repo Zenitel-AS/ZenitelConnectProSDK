@@ -531,6 +531,20 @@ namespace ConnectPro.Handlers
             return false;
         }
 
+        /// <summary>
+        /// Starts a button test for the specified device. The result is reported through <see cref="Events.OnDeviceTest"/>.
+        /// </summary>
+        /// <param name="dirno">The directory number of the target device.</param>
+        /// <returns><see langword="true"/> when the button test request succeeds; otherwise, <see langword="false"/>.</returns>
+        public bool InitiateButtonTest(string dirno)
+        {
+            wamp_response response = _wamp.ButtonTest(dirno);
+            if (response != null)
+                return response.CompletionText == "ButtonTest sucessfully completed.";
+
+            return false;
+        }
+
         private void AttachGpio(Device device)
         {
             if (device == null)
