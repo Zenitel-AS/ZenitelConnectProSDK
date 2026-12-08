@@ -2,6 +2,21 @@
 
 All notable changes to `Zenitel.ConnectPro.SDK` are listed here. `AssemblyVersion` is fixed at `1.1.0.0` for the whole 1.1.x–1.2.x line; the release number is the NuGet package version.
 
+## 1.2.10
+
+### Fixed
+- Memory leak in `RestClient`: every REST request added one more entry to the process-wide `ServicePointManager.ServerCertificateValidationCallback` and never removed it. The list grew for as long as the process ran, at about 1.2 MB per day per registered device with the default call forwarding polling, and every HTTPS certificate check became slower as it grew. The callback is now set on each request instead.
+- `CallForwardingHandler` no longer subscribes to `OnDeviceListChange` once more each time `OnConnectionChanged(true)` is raised without a disconnect in between. Before, each extra subscription started another retrieval of the call forwarding rules on every device list change.
+
+### Changed
+- The SDK no longer registers a certificate validation callback on `ServicePointManager`. `RestClient` and the `WampClient` login requests set it on their own requests. Certificate validation itself is unchanged: the SDK still accepts any certificate from the Zenitel Connect Pro server, including self-signed ones.
+- `ServicePointManager.SecurityProtocol` is now set once per process, at the first REST or login request, and the SDK adds its TLS versions to the ones the host already enabled. Before, the SDK overwrote the setting on every request. The TLS versions are the same as before: 1.2, 1.1 and 1.0, plus 1.3 on .NET Framework 4.8.
+
+### Compatibility
+- No public API was removed or changed.
+- While a `WampClient` was connected, earlier versions accepted any certificate for every `HttpWebRequest` in the process, also requests made by the host application itself. This is no longer the case. A host that makes its own HTTPS requests to a server with a self-signed certificate, and relied on the SDK for this, must now set `ServerCertificateValidationCallback` on those requests.
+- A host that changes `ServicePointManager.SecurityProtocol` after the SDK's first request now keeps its own setting. If it disables the TLS version the Zenitel Connect Pro server uses, the SDK can no longer connect.
+
 ## 1.2.9
 
 ### Added

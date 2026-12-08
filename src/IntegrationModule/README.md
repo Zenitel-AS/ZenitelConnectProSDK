@@ -26,10 +26,11 @@ A .NET SDK for integrating third-party applications with **Zenitel Connect Pro**
 13. [Event reference](#event-reference)
 14. [Collections reference](#collections-reference)
 15. [Versioning](#versioning)
-16. [What's new in 1.2.9](#whats-new-in-129)
-17. [What's new in 1.2.8](#whats-new-in-128)
-18. [What's new in 1.2.7](#whats-new-in-127)
-19. [License](#license)
+16. [What's new in 1.2.10](#whats-new-in-1210)
+17. [What's new in 1.2.9](#whats-new-in-129)
+18. [What's new in 1.2.8](#whats-new-in-128)
+19. [What's new in 1.2.7](#whats-new-in-127)
+20. [License](#license)
 
 ---
 
@@ -494,6 +495,14 @@ All events are properties of `core.Events` of type `EventHandler` or `EventHandl
 The NuGet package version (for example `1.2.7`) is the release number. The assembly's **`AssemblyVersion` is intentionally fixed at `1.1.0.0`** for the entire 1.1.x–1.2.x line, so integrations compiled against an earlier package keep loading without binding redirects. This matters for hosts that load integrations as plugins. The release number is in `AssemblyFileVersion` and `AssemblyInformationalVersion`.
 
 ---
+
+## What's new in 1.2.10
+
+- **Memory leak fixed:** every REST request added one more entry to the process-wide `ServicePointManager.ServerCertificateValidationCallback` and never removed it, so memory grew for as long as the process ran (about 1.2 MB per day per registered device with the default call forwarding polling), and HTTPS certificate checks got slower over time. The SDK now sets the callback on its own requests instead.
+- **Call forwarding:** `CallForwardingHandler` no longer adds an extra `OnDeviceListChange` subscription each time a connected event is raised without a disconnect in between.
+- **No more process-wide certificate callback:** while a `WampClient` was connected, earlier versions accepted any certificate for every `HttpWebRequest` in the process, also the host application's own requests. If your application makes its own HTTPS requests to a server with a self-signed certificate and relied on this, set `ServerCertificateValidationCallback` on those requests. The SDK's own connections still accept the Connect Pro server's self-signed certificate as before.
+- **TLS setting applied once:** `ServicePointManager.SecurityProtocol` is now set once per process and the SDK adds its TLS versions to the ones your application already enabled, instead of overwriting the setting on every request.
+- **Compatibility:** no public API was removed or changed. `AssemblyVersion` stays `1.1.0.0`.
 
 ## What's new in 1.2.9
 
