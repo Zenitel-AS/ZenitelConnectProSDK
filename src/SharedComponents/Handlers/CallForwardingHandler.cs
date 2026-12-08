@@ -69,6 +69,8 @@ namespace ConnectPro.Handlers
         {
             if (isConnected)
             {
+                // Remove first so repeated connected events do not stack up subscriptions.
+                _events.OnDeviceListChange -= HandleDeviceListChange;
                 _events.OnDeviceListChange += HandleDeviceListChange;
                 StartCallForwardingRetrievalTimer();
             }

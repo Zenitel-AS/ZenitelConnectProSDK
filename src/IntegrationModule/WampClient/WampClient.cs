@@ -223,7 +223,6 @@ namespace Wamp.Client
         private readonly object _connectionGate = new object();
         private readonly SemaphoreSlim _channelTransitionGate = new SemaphoreSlim(1, 1);
         private bool _isStopping;
-        private bool _certificateCallbackRegistered;
         private long _channelGeneration;
         private long _activeChannelGeneration;
         private ConnectionLifecycleState _connectionLifecycleState;
@@ -378,7 +377,6 @@ namespace Wamp.Client
             StopReconnect();
             StopRenewAccessTokenTimer();
             ResetChannel();
-            RemoveCertificateValidationCallback();
             ResetTraceSubscriptionsForReconnect();
 
             lock (_connectionGate)
@@ -397,7 +395,11 @@ namespace Wamp.Client
 
 
         /***********************************************************************************************************************/
-        private bool ValidateRemoteCertificate(object sender, X509Certificate certificate, X509Chain chain, SslPolicyErrors policyErrors)
+        // Set on each login request instead of on the process-wide ServicePointManager.
+        private static readonly RemoteCertificateValidationCallback _certificateValidationCallback = ValidateRemoteCertificate;
+
+        /***********************************************************************************************************************/
+        private static bool ValidateRemoteCertificate(object sender, X509Certificate certificate, X509Chain chain, SslPolicyErrors policyErrors)
         /***********************************************************************************************************************/
         {
             //string txt = " ValidateRemoteCertificate. Certificate: " + certificate.ToString() +
@@ -452,28 +454,6 @@ namespace Wamp.Client
             RenewAccessTokenRequested = false;
         }
 
-        /***********************************************************************************************************************/
-        private void EnsureCertificateValidationCallback()
-        /***********************************************************************************************************************/
-        {
-            if (_certificateCallbackRegistered)
-                return;
-
-            ServicePointManager.ServerCertificateValidationCallback += ValidateRemoteCertificate;
-            _certificateCallbackRegistered = true;
-        }
-
-        /***********************************************************************************************************************/
-        private void RemoveCertificateValidationCallback()
-        /***********************************************************************************************************************/
-        {
-            if (!_certificateCallbackRegistered)
-                return;
-
-            ServicePointManager.ServerCertificateValidationCallback -= ValidateRemoteCertificate;
-            _certificateCallbackRegistered = false;
-        }
-
 
         /***********************************************************************************************************************/
         private void StartReconnect()
@@ -514,21 +494,8 @@ namespace Wamp.Client
 
                         rq.Headers.Add("Authorization", "Basic " + encoded);
 
-                        EnsureCertificateValidationCallback();
-                        #if NET48
-                        // .NET Framework 4.8: Use TLS 1.3, 1.2, 1.1, and 1.0
-                        ServicePointManager.SecurityProtocol =
-                            SecurityProtocolType.Tls13 |
-                            SecurityProtocolType.Tls12 |
-                            SecurityProtocolType.Tls11 |
-                            SecurityProtocolType.Tls;
-                        #else
-                        // Other frameworks: Use TLS 1.2, 1.1, and 1.0
-                        ServicePointManager.SecurityProtocol =
-                            SecurityProtocolType.Tls12 |
-                            SecurityProtocolType.Tls11 |
-                            SecurityProtocolType.Tls;
-                        #endif
+                        rq.ServerCertificateValidationCallback = _certificateValidationCallback;
+                        Zenitel.IntegrationModule.REST.SecurityProtocolConfiguration.EnsureApplied();
 
                         using (HttpWebResponse res = (HttpWebResponse)rq.GetResponse())
                         {
@@ -611,21 +578,8 @@ namespace Wamp.Client
 
                 rq.Headers.Add("Authorization", "Basic " + encoded);
 
-                EnsureCertificateValidationCallback();
-                #if NET48
-                // .NET Framework 4.8: Use TLS 1.3, 1.2, 1.1, and 1.0
-                ServicePointManager.SecurityProtocol =
-                    SecurityProtocolType.Tls13 |
-                    SecurityProtocolType.Tls12 |
-                    SecurityProtocolType.Tls11 |
-                    SecurityProtocolType.Tls;
-                #else
-                // Other frameworks: Use TLS 1.2, 1.1, and 1.0
-                ServicePointManager.SecurityProtocol =
-                    SecurityProtocolType.Tls12 |
-                    SecurityProtocolType.Tls11 |
-                    SecurityProtocolType.Tls;
-                #endif
+                rq.ServerCertificateValidationCallback = _certificateValidationCallback;
+                Zenitel.IntegrationModule.REST.SecurityProtocolConfiguration.EnsureApplied();
                 using (HttpWebResponse res = (HttpWebResponse)rq.GetResponse())
                 {
                     if (res.StatusCode == HttpStatusCode.OK)

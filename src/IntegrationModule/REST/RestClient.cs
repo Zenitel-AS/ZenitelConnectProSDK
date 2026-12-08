@@ -463,20 +463,7 @@ namespace Zenitel.IntegrationModule.REST
                 // Set on the request itself: appending to the static ServicePointManager callback
                 // on every request grows its invocation list for the lifetime of the process.
                 request.ServerCertificateValidationCallback = _certificateValidationCallback;
-#if NET48
-                // .NET Framework 4.8: Use TLS 1.3, 1.2, 1.1, and 1.0
-                ServicePointManager.SecurityProtocol =
-                    SecurityProtocolType.Tls13 |
-                    SecurityProtocolType.Tls12 |
-                    SecurityProtocolType.Tls11 |
-                    SecurityProtocolType.Tls;
-#else
-                // Other frameworks: Use TLS 1.2, 1.1, and 1.0
-                ServicePointManager.SecurityProtocol =
-                    SecurityProtocolType.Tls12 |
-                    SecurityProtocolType.Tls11 |
-                    SecurityProtocolType.Tls;
-#endif
+                SecurityProtocolConfiguration.EnsureApplied();
 
                 // Write the request body if provided
                 if (!string.IsNullOrEmpty(body))

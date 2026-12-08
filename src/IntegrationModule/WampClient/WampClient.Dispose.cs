@@ -31,7 +31,6 @@ namespace Wamp.Client
             DisposeTimers();
             CloseChannel();
             ClearReferences();
-            RemoveCertificateCallback();
 
             GC.SuppressFinalize(this);
         }
@@ -116,18 +115,6 @@ namespace Wamp.Client
             _wampRealmProxy = null;
             _wampAuthenticator = null;
             IsConnected = false;
-        }
-
-        private void RemoveCertificateCallback()
-        {
-            try
-            {
-                RemoveCertificateValidationCallback();
-            }
-            catch (Exception ex)
-            {
-                LogDisposeException("RemoveCertificateCallback", ex);
-            }
         }
 
         private void SafeDisposeStep(string name, Action action)
