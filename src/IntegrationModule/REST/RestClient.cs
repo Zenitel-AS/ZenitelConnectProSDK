@@ -208,6 +208,9 @@ namespace Zenitel.IntegrationModule.REST
             return true;
         }
 
+        /// <summary>Single cached delegate used as the per-request certificate validation callback.</summary>
+        private static readonly RemoteCertificateValidationCallback _certificateValidationCallback = ValidateRemoteCertificate;
+
 
         /// <summary>
         /// Performs a GET request to the specified API endpoint.
@@ -457,21 +460,10 @@ namespace Zenitel.IntegrationModule.REST
                 }
 
                 // Configure SSL/TLS
-                ServicePointManager.ServerCertificateValidationCallback += new RemoteCertificateValidationCallback(ValidateRemoteCertificate);
-#if NET48
-                // .NET Framework 4.8: Use TLS 1.3, 1.2, 1.1, and 1.0
-                ServicePointManager.SecurityProtocol =
-                    SecurityProtocolType.Tls13 |
-                    SecurityProtocolType.Tls12 |
-                    SecurityProtocolType.Tls11 |
-                    SecurityProtocolType.Tls;
-#else
-                // Other frameworks: Use TLS 1.2, 1.1, and 1.0
-                ServicePointManager.SecurityProtocol =
-                    SecurityProtocolType.Tls12 |
-                    SecurityProtocolType.Tls11 |
-                    SecurityProtocolType.Tls;
-#endif
+                // Set on the request itself: appending to the static ServicePointManager callback
+                // on every request grows its invocation list for the lifetime of the process.
+                request.ServerCertificateValidationCallback = _certificateValidationCallback;
+                SecurityProtocolConfiguration.EnsureApplied();
 
                 // Write the request body if provided
                 if (!string.IsNullOrEmpty(body))
